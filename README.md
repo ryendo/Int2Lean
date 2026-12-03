@@ -4,6 +4,8 @@
 
 Version 0.4 covers numbered eigenvalues of symmetric definite pencils, real and complex scalar arithmetic, interval geometry, vector and matrix norms, determinants, solves and spectra. It also certifies polynomial ranges, derivatives, Jacobians, definite integrals and isolated scalar roots. The [operation guide](docs/operations.md) lists the Julia signatures, supported domains, TOML schema and verification limits. The [runnable Julia examples](examples/basics.jl) combine twelve certificates in one replay.
 
+**Presentation.** A 14-slide introduction follows an external interval product through Julia precomputation and Lean verification, then explains packed products, ranked eigenvalues and measured replay costs. [Download the slides (PDF)](docs/slides/int2lean.pdf) · [Beamer source](docs/slides/int2lean.tex). To rebuild the PDF, run `pdflatex int2lean.tex` twice from `docs/slides`.
+
 For example, if the first matrix is a row with entries in `[1,2]` and `[-1,1]` and the second is the column `[2,3]`, the following certifies that their product lies in `[-1,7]`.
 
 ```julia

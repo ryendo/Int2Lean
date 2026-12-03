@@ -1,0 +1,45 @@
+#!/usr/bin/env julia
+using Int2Lean
+
+const usage = """
+Usage: julia --project=. bin/int2lean.jl <command>
+  inspect CLAIM.toml                 Show the operation, checker and certificate size
+  emit CLAIM.toml PROOF.lean         Write the named theorem and proof
+  check CLAIM.toml [PROOF.lean]      Check the theorem and optionally save it after success
+  replay PROOF.lean                  Replay a previously emitted module using Lake
+"""
+function main(args)
+    if isempty(args) || args[1] in ("-h","--help","help")
+        print(usage)
+        return 0
+    end
+    cmd=args[1]
+    if cmd=="replay" && length(args)==2
+        src=abspath(args[2])
+        run(Cmd(`lake env lean -DwarningAsError=true $src`;dir=dirname(@__DIR__)))
+    elseif (cmd=="emit" && length(args)==3) || (cmd=="check" && length(args) in (2,3)) ||
+           (cmd=="inspect" && length(args)==2)
+        proof=read_claim(args[2])
+        if cmd=="inspect"
+            for (k,v) in pairs(proof_info(proof))
+                println(k," = ",v)
+            end
+        elseif cmd=="emit"
+            write_lean(args[3],proof)
+        else
+            verify(proof)
+            length(args)==3 && write_lean(args[3],proof)
+        end
+    else
+        print(stderr,usage)
+        return 2
+    end
+    0
+end
+exit(try
+    main(ARGS)
+catch e
+    showerror(stderr,e)
+    println(stderr)
+    1
+end)

@@ -1,0 +1,153 @@
+# Int2Lean.jl
+
+**Turn an interval matrix result from Julia into a named theorem about real matrices in Lean 4.** Give Int2Lean the input intervals, the operation, and the enclosure returned by your numerical library. It writes a Lean module with the exact endpoints, the theorem, and its proof. A successful replay checks the claim for every choice of real entries in the input intervals.
+
+For example, if the first matrix is a row with entries in `[1,2]` and `[-1,1]` and the second is the column `[2,3]`, the following certifies that their product lies in `[-1,7]`.
+
+```julia
+using Int2Lean
+
+a = [(1,2) (-1,1)]
+b = reshape([2,3], 2, 1)
+answer = fill((-1,7), 1, 1)           # supplied by the caller
+p = product_proof(a, b, answer; name="ExternalProduct")
+
+verify(p)                              # returns true after successful kernel replay
+write_lean("ExternalProduct.lean", p)
+```
+
+The resulting declaration can be imported and used by name in another proof.
+
+```lean
+theorem result (A : Family inputA) (B : Family inputB) :
+    Encloses output (A.val * B.val) :=
+  enclosed_mul termBounds (by decide +kernel) A B
+```
+
+Here `Family inputA` is the type of real matrices lying in the specified entry intervals. The theorem's full name in this example is `Int2Lean.Generated.Case_ExternalProduct.result`. The [TOML input](examples/product.toml) encodes this same example. A [second generated product proof](examples/mul.lean) shows the concrete rational term witnesses.
+
+## Install and run
+
+Use Julia 1.10 or newer within the 1.x series and an installation of [Elan](https://github.com/leanprover/elan) that puts `lake` on your path. The tested environment uses Julia **1.10.14** and Lean **4.33.1**. The repository pins the Julia dependencies, Lean toolchain, and Mathlib revision. Clone the private repository using a GitHub account with access.
+
+```sh
+gh repo clone ryendo/Int2Lean
+cd Int2Lean
+julia --project=. -e 'using Pkg; Pkg.instantiate()'
+lake exe cache get
+lake build
+julia --project=. bin/int2lean.jl check examples/product.toml
+```
+
+The initial dependency download and common-lemma build are one-time costs. Replay of an emitted module uses Lake and the pinned Lean project. It can run on a machine without Julia once those Lean dependencies are available.
+
+## Operations and guarantees
+
+| Julia call | Supplied answer | Theorem |
+|---|---|---|
+| `sum_proof(A, B, C)` | Matrix of intervals | Every entry of the sum lies in `C`. |
+| `difference_proof(A, B, C)` | Matrix of intervals | Every entry of the difference lies in `C`. |
+| `product_proof(A, B, C)` | Rectangular matrix of intervals | The ordinary matrix product lies in `C`. |
+| `quotient_proof(A, B, C)` | Matrix of intervals | Every admissible divisor has nonzero determinant and the right quotient **A B⁻¹** lies in `C`. |
+| `eigen_proof(A, ranges)` | One interval per row | Every real eigenvalue lies in the union of the supplied intervals, using row-wise Gershgorin bounds. |
+| `eigen_proof(A, Bounds(lo,hi))` | One global interval | Every real eigenvalue lies in that interval, using bounds on diagonal and off-diagonal entries. |
+| `eigen_proof(A, [lo,hi]; isolate=true)` | Two disjoint intervals, lower first | For every admissible real 2×2 matrix there is exactly one real eigenvalue in each interval, and the two exhaust the real spectrum. |
+
+Addition, subtraction, and multiplication treat distinct input occurrences independently. For example, `formalize(:sub,A,A;result=C)` quantifies over two independent matrices from the same family. General spectral enclosures give inclusion. The dedicated 2×2 mode also proves existence and separation. For dense compact families, pass a single `Bounds(lo,hi)` to use the block spectral checker without expanding the matrix. Sparse row enclosures retain their individual endpoints. Tight higher-dimensional eigenvalue counts and complex eigenvalue enclosures are outside the current API.
+
+## Large matrices
+
+Pass the numerical library's native `SparseMatrixCSC` or `Diagonal` when available. A few constructors also express large dense families exactly.
+
+| Representation | Example | Interpretation |
+|---|---|---|
+| Sparse coordinates | `sparse_bounds(m,n,[(i,j,(lo,hi)), ...])` | One-based coordinates. Every missing entry is exactly zero. Duplicate coordinates are rejected. |
+| Constant dense bounds | `UniformMatrix(m,n,(-1,2))` | Each of the m×n entries may independently take any value in the interval. |
+| Periodic dense bounds | `TiledMatrix(tile,row_copies,col_copies)` | Repeat the small interval tile vertically and horizontally. Real values vary independently across copies. |
+| Dense background with exceptions | `background_bounds(m,n,(-r,r),entries)` | All unlisted positions have the stated interval. A listed position replaces it, including when the replacement is exactly zero. |
+| Ordinary dense arrays | `Matrix` of intervals, finite point numbers, or endpoint pairs | The exporter reads the entries of the supplied matrix. |
+
+This bidiagonal interval family has at most two stored entries per row.
+
+```julia
+n = 10_000
+A = sparse_bounds(n,n,Iterators.flatten((
+    ((i,i,(2,3)) for i in 1:n),
+    ((i,i+1,(-1//4,1//4)) for i in 1:n-1))))
+p = eigen_proof(A,fill((7//4,13//4),n))
+verify(p)
+```
+
+A dense tiled product can be checked from the command line without materializing its billion entries.
+
+```sh
+julia --project=. bin/int2lean.jl check examples/tiled.toml DenseProduct.lean
+```
+
+### Measured kernel replay
+
+These are successful end-to-end checks on an AMD Ryzen 7 H 255 Linux host, with two CPU cores available to the process, one Julia thread, and prebuilt Lean dependencies. Each replay starts a fresh Lake/Lean process and checks a generated module. The times include Lean startup and imports. They exclude Julia generation, dependency downloads, and the initial library build. Each row is one measured run.
+
+| Claim | Matrix order | Generated Lean source | Kernel replay |
+|---|---:|---:|---:|
+| Sparse addition, irregular intersecting supports | 20,000 | 336,269 bytes | 2.18 s |
+| Sparse subtraction, irregular intersecting supports | 20,000 | 336,299 bytes | 2.09 s |
+| Dense product, constant interval families | 50,000 | 971 bytes | 2.41 s |
+| Dense product, nonconstant 2×2 interval tiles | 32,768 | 36,571 bytes | 4.06 s |
+| Sparse product of two weighted bidiagonal matrices | 32,768 | 38,158 bytes | 3.49 s |
+| Sparse spectral enclosure, 200,000 stored entries with irregular column positions | 50,000 | 600,935 bytes | 1.91 s |
+| Right quotient by a nonconstant diagonal divisor | 10,000 | 36,686 bytes | 2.89 s |
+| Right quotient by an uncertain, nondiagonal divisor | 16,384 | 56,920 bytes | 4.52 s |
+
+To reproduce a case, run `julia --project=. benchmark/scaling.jl irregular-eigen 50000`. The [benchmark script](benchmark/scaling.jl) prints source bytes, Julia generation time, and kernel replay time. The other case names are `sparse-add`, `sparse-sub`, `dense-product`, `tiled-product`, `sparse-product`, `diagonal-quotient`, and `interval-quotient`.
+
+Dimension alone is a poor cost predictor. A dense matrix with unrelated coefficients requires reading its entire input. For general products, time and proof size depend on the number of distinct interacting blocks. In the worst case the block product can still require cubic work. Arbitrary dense 50,000×50,000 products with unrelated coefficients have **not** been benchmarked. Use `proof_info(p)` to inspect the actual artifact.
+
+## How verification works
+
+- **Entrywise operations.** The palette checker collects distinct triples of left interval, right interval, and submitted interval. Lean checks the rational endpoint inequalities once per triple. A packed table selects the proved triple at each position. The sparse form stores exceptions to a default triple.
+- **Products.** Julia recursively partitions matrices into four rectangular blocks. It represents equal submatrices once, skips zero products, reuses previously proved block operations, and emits a separate final inclusion proof against the caller's answer. A uniform block pair needs one scalar product certificate and its inner dimension. The Lean lemmas also cover odd dimensions and rectangular splits.
+- **Sparse spectra.** Julia groups rows by their interval coefficients and supplied bounds. Rows with matching numerical evidence can share a proof even when their column positions differ. Lean uses literal position data to define the matrix and a general theorem showing that relocating the coefficients preserves the row bound.
+- **Right quotients.** A diagonal divisor needs scalar reciprocal checks and a proof that every admissible diagonal entry is nonzero. For general structured divisors, Julia prepares bounds on the residuals, and Lean uses a preproved column-norm estimate. The preconditioner, center, and residual calculations are all checked against the matrix definitions.
+- **Trust and failure.** Lean checks rational arithmetic and instantiates proved lemmas. The emitted proofs use kernel reduction, with no `native_decide` or Julia-provided axioms. Each module prints the axioms of its final theorem. The tested final theorems depend on `propext`, `Classical.choice`, and `Quot.sound`. A claim is verified only after successful replay. A failed sufficient test leaves the supplied conclusion unproved. The exporter never relaxes an output interval to obtain a success.
+
+Lean still performs exact rational comparisons and typechecks the proof terms. It can certify a product of 50,000-dimensional constant interval matrices by applying one general dot-product bound with inner dimension 50,000. A different heuristic or external interval solver can produce the enclosure without changing the Lean lemmas.
+
+The theorem concerns the exact data serialized into the Lean module. The external solver is free to use floating point. Pass its outward-rounded endpoints as stored. Floating-point endpoints and point entries are translated to their exact stored binary rationals. A rounded point product from BLAS may need outward bounds before it can pass replay. To state the mathematical number one tenth in Julia, use `1//10`. All interval endpoints must be finite and ordered.
+
+### Supplying a residual certificate
+
+For a proposed enclosure of A B⁻¹, supply a point right preconditioner R, a point center X, and a rational error radius r. The checker proves an upper bound q on the column 1-norm of I−BR with q < 1. It checks that each entry of AR−XBR has absolute value at most r(1−q), and that X plus the entrywise error interval fits the submitted output. These inequalities prove both regularity and the quotient bound.
+
+```julia
+using LinearAlgebra
+identity = Diagonal(ones(Int,n))
+witness = ResidualCertificate(identity,identity,1//100)
+p = quotient_proof(identity,divisor,external_inverse_enclosure; certificate=witness)
+verify(p)
+```
+
+The [complete 10,000-dimensional example](examples/scalable.jl) defines the divisor and the external enclosure and checks the proof. Supplying the witness lets an existing solver choose R and X. With no witness, the large general-division path tries a diagonal preconditioner from the midpoint diagonal of B, the supplied output midpoint as X, and a radius admitted by that output. A zero diagonal midpoint or an insufficient contraction returns `ProofWitnessUnavailable`. A tighter or row-dependent result may require a different witness or the small dense checker.
+
+## API and file formats
+
+- `formalize(op,A[,B];result,name,certificate,backend)` builds a `Formalization`. Its fields are `operation`, `result`, and `source`. A result matrix supports normal Julia indexing, including when it is stored as a compressed view.
+- `backend=:auto` selects a checker by operation, storage, and size. `:quad` selects the structured routes, `:palette` selects entrywise addition or subtraction, and `:dense` selects the original explicit dense checker. The dense checker can accept external term-by-term witnesses. A scalar global spectral interval and a `ResidualCertificate` use structured verification.
+- `proof_info(p)` reports the checker, output shape, source bytes, and number of private theorem declarations. `write_lean(path,p)` emits a module. `verify(p; lake="lake",project=...)` runs the pinned kernel check. Pass a vector of proofs to either function to share one module and one Lean startup. Batch entries have separate namespaces.
+- `read_claim(path)` reads a TOML claim, including the operation, inputs, result, and optional right-division witness. Supported matrix formats are `dense`, `sparse`, `diagonal`, `uniform`, `tiled`, and `background`. Spectral results use `ranges` or a single `interval`. Write rational endpoints as quoted strings such as `"-1/16"`; integers can be bare.
+- The explicit dense product accepts a term witness array of shape `(m,p,n)`. The dense right quotient accepts a named tuple with fields `R,X,C,ct,ar,at,xc,xt,e,w,d,r` for the preconditioner, center, three intermediate products with their terms, the residual, the absolute majorant, the positive margin, and row radii. The 2×2 isolation checker accepts four five-interval determinant witnesses at the supplied endpoints.
+
+```sh
+julia --project=. bin/int2lean.jl inspect examples/tiled.toml
+julia --project=. bin/int2lean.jl emit examples/product.toml Product.lean
+julia --project=. bin/int2lean.jl replay Product.lean
+julia --project=. bin/int2lean.jl check examples/quotient.toml Quotient.lean
+```
+
+`emit` writes source. `check` saves its optional output file after a successful replay. The CLI returns a nonzero status on malformed input or a rejected proof.
+
+## Examples and tests
+
+- [Small interval-arithmetic examples](examples/generate.jl) produce sums, differences, products, right quotients, row spectral enclosures, and separated eigenvalue pairs using IntervalArithmetic.jl.
+- [Scalable Julia example](examples/scalable.jl) combines three proofs in one replay. [Dense tiled TOML input](examples/tiled.toml) and [interval inverse TOML input](examples/quotient.toml) exercise the same public CLI.
+- Run `julia --project=. -e 'using Pkg; Pkg.test()'` after `lake build`. Tests include incorrect result endpoints, singular divisors, insufficient residual radii, malformed input, and Lean coordinate checks against the original sparse data.

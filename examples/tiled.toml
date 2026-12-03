@@ -1,0 +1,23 @@
+operation = "mul"
+name = "DenseTiledProduct"
+[A]
+format = "tiled"
+row_copies = 16384
+col_copies = 16384
+[A.tile]
+format = "dense"
+values = [[[1,2],[-1,0]],[[0,1],[2,3]]]
+[B]
+format = "tiled"
+row_copies = 16384
+col_copies = 16384
+[B.tile]
+format = "dense"
+values = [[2,-1],[1,3]]
+[result]
+format = "tiled"
+row_copies = 16384
+col_copies = 16384
+[result.tile]
+format = "dense"
+values = [[[16384,65536],[-81920,-16384]],[[32768,81920],[81920,147456]]]

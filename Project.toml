@@ -1,0 +1,19 @@
+name = "Int2Lean"
+uuid = "d2afa627-cc01-485f-a1e8-a216b4355b08"
+version = "0.2.0"
+
+[deps]
+TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
+SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
+IntervalArithmetic = "d1acc4aa-44c8-5952-acd4-ba5d80a2a253"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+
+[compat]
+IntervalArithmetic = "1"
+julia = "1.10"
+
+[extras]
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Test"]

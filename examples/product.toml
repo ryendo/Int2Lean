@@ -1,0 +1,14 @@
+operation = "mul"
+name = "ExternalProduct"
+
+[A]
+format = "dense"
+values = [[[1, 2], [-1, 1]]]
+
+[B]
+format = "dense"
+values = [[2], [3]]
+
+[result]
+format = "dense"
+values = [[[-1, 7]]]

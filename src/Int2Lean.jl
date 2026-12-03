@@ -1,0 +1,182 @@
+module Int2Lean
+
+using IntervalArithmetic: BareInterval, Interval, inf, sup, isempty_interval
+using LinearAlgebra: SingularException, Diagonal
+using SparseArrays: SparseMatrixCSC, nzrange, rowvals, nonzeros, sparse
+using TOML
+
+export sum_proof, difference_proof, product_proof, quotient_proof, eigen_proof, proof_info, read_claim, sparse_bounds, background_bounds
+export formalize, write_lean, verify, Bounds, ProofWitnessUnavailable, UniformMatrix, TiledMatrix, ResidualCertificate
+
+const Q = Rational{BigInt}
+const Endpoint = Union{Integer,Rational,AbstractFloat}
+
+"""Literal closed interval. Floating endpoints retain their exact stored binary value."""
+struct Bounds
+    lo::Q
+    hi::Q
+    function Bounds(lo::Endpoint, hi::Endpoint)
+        isfinite(lo) && isfinite(hi) && lo <= hi || throw(ArgumentError("invalid finite interval"))
+        new(Q(lo), Q(hi))
+    end
+end
+
+Base.:(==)(a::Bounds,b::Bounds) = a.lo == b.lo && a.hi == b.hi
+Base.hash(a::Bounds,h::UInt) = hash(a.hi,hash(a.lo,h))
+Base.zero(::Type{Bounds}) = Bounds(0,0)
+Base.iszero(a::Bounds) = iszero(a.lo) && iszero(a.hi)
+asbounds(x::Bounds) = x
+asbounds(x::Tuple{Endpoint,Endpoint}) = Bounds(x...)
+asbounds(x::Endpoint) = Bounds(x,x)
+function asbounds(x::Union{Interval,BareInterval})
+    !isempty_interval(x) || throw(ArgumentError("empty interval"))
+    Bounds(inf(x),sup(x))
+end
+asbounds(x) = throw(ArgumentError("expected an interval, (lo,hi) pair or exact point"))
+
+struct ProofWitnessUnavailable <: Exception
+    reason::String
+end
+Base.showerror(io::IO, e::ProofWitnessUnavailable) = print(io, e.reason)
+
+struct Formalization
+    operation::Symbol
+    result::Union{AbstractMatrix{Bounds},AbstractVector{Bounds},Bounds}
+    source::String
+end
+
+include("witnesses.jl")
+include("emit.jl")
+include("quadtree.jl")
+include("spectral_rows.jl")
+include("diagonal.jl")
+include("residual.jl")
+include("interface.jl")
+include("palette.jl")
+include("global_spectrum.jl")
+
+function boxmatrix(x, dims=nothing)
+    x isa AbstractMatrix && !isempty(x) || throw(ArgumentError("expected a nonempty matrix"))
+    isnothing(dims) || size(x) == dims || throw(DimensionMismatch("expected matrix of size $dims"))
+    map(asbounds, Matrix(x))
+end
+
+"""Formalize the supplied result verbatim. No output bound or spectral bracket is selected here."""
+function formalize(op::Symbol, input::AbstractMatrix, others::AbstractMatrix...;
+                   result, certificate=nothing, name=string(op), backend=:auto)
+    op in (:add,:sub,:mul,:rdiv,:eigen,:eigpair) || throw(ArgumentError("unknown operation $op"))
+    unary = op in (:eigen,:eigpair)
+    length(others) == (unary ? 0 : 1) || throw(ArgumentError("incorrect number of input matrices"))
+    all(M -> min(size(M)...)>0,(input,others...)) || throw(ArgumentError("matrix dimensions must be positive"))
+    !unary && !(result isa AbstractMatrix) && throw(ArgumentError("expected an output matrix"))
+    unary && size(input,1)!=size(input,2) && throw(DimensionMismatch("expected a square matrix"))
+    op===:eigpair && size(input)!=(2,2) && throw(DimensionMismatch("eigpair requires a 2×2 matrix"))
+    certificate isa ResidualCertificate && (op!==:rdiv || backend===:dense) &&
+        throw(ArgumentError("a ResidualCertificate requires structured right division"))
+    occursin(r"\A[A-Za-z][A-Za-z0-9_]*\z", name) || throw(ArgumentError("invalid theorem namespace"))
+    backend in (:auto,:dense,:quad,:palette) || throw(ArgumentError("unknown backend $backend"))
+    if op===:eigen && result isa Union{Bounds,Interval,BareInterval}
+        isnothing(certificate) && backend in (:auto,:quad) || throw(ArgumentError("global spectral bounds use the block checker"))
+        return global_spectrum(input,asbounds(result),name)
+    end
+    if op===:eigen && input isa UniformMatrix && backend!==:dense && isnothing(certificate)
+        n=size(input,1)
+        result isa Union{AbstractVector,Tuple} && length(result)==n || throw(DimensionMismatch("expected one interval per row"))
+        intervals=asbounds.(collect(result))
+        if all(==(first(intervals)),intervals)
+            return global_spectrum(input,first(intervals),name;rows=intervals)
+        end
+    end
+    if backend===:palette || (backend===:auto && op in (:add,:sub) && all(a -> a isa SparseLayout,(input,only(others),result)))
+        op in (:add,:sub) && isnothing(certificate) || throw(ArgumentError("the palette accepts addition/subtraction without a witness"))
+        result isa AbstractMatrix || throw(ArgumentError("expected an output matrix"))
+        return palette_formalize(op,input,only(others),result,name)
+    end
+    if backend!==:dense && isnothing(certificate)
+        if op===:eigen && input isa Union{SparseMatrixCSC,Diagonal}
+            return sparse_eigen(input,result,name)
+        elseif op===:rdiv && only(others) isa Diagonal
+            return diagonal_division(input,only(others).diag,result,name)
+        end
+    end
+    if op===:rdiv && (certificate isa ResidualCertificate || (backend!==:dense && isnothing(certificate) &&
+            (backend===:quad || size(input,2)>=32 || only(others) isa SparseMatrixCSC)))
+        result isa AbstractMatrix || throw(ArgumentError("expected a quotient matrix"))
+        return residual_formalize(input,only(others),result,name,certificate)
+    end
+    if !unary && op !== :rdiv && (backend===:quad || (backend===:auto && isnothing(certificate) &&
+            (any(x -> x isa Union{SparseMatrixCSC,Diagonal,UniformMatrix,BackgroundMatrix,TiledMatrix,QuadMatrix},(input,only(others),result)) ||
+             max(size(input)...,size(only(others))...) >= 32)))
+        isnothing(certificate) || throw(ArgumentError("explicit term witnesses require backend=:dense"))
+        b=only(others)
+        result isa AbstractMatrix || throw(ArgumentError("expected an output matrix"))
+        all(a -> all(>(0),size(a)),(input,b,result)) || throw(ArgumentError("expected positive dimensions"))
+        (op===:mul ? size(input,2)==size(b,1) && size(result)==(size(input,1),size(b,2)) :
+                   size(input)==size(b)==size(result)) || throw(DimensionMismatch("incompatible matrix shapes"))
+        return quad_formalize(op,input,b,result,name)
+    end
+    backend===:quad && throw(ArgumentError("unsupported operation for the quad backend"))
+    a = boxmatrix(input)
+    b = unary ? nothing : boxmatrix(only(others))
+    m,n = size(a)
+    if unary
+        m == n || throw(DimensionMismatch("eigenvalue input must be square"))
+        op === :eigpair && n != 2 && throw(DimensionMismatch("eigpair requires a 2×2 matrix"))
+        (result isa AbstractVector || result isa Tuple) && length(result) == n ||
+            throw(DimensionMismatch("expected $n output intervals"))
+        s = asbounds.(collect(result))
+    else
+        if op in (:add,:sub)
+            isnothing(certificate) || throw(ArgumentError("addition/subtraction use no witness"))
+            size(b) == size(a) || throw(DimensionMismatch("addition/subtraction input shapes"))
+        elseif op === :rdiv
+            size(b) == (n,n) || throw(DimensionMismatch("right divisor must be square"))
+        else
+            size(b,1) == n || throw(DimensionMismatch("matrix product inner dimension"))
+        end
+        s = boxmatrix(result, op === :mul ? (m,size(b,2)) : (m,n))
+    end
+    io = IOBuffer()
+    mod = op === :eigpair ? "Spectrum" : op === :eigen ? "Range" : op === :rdiv ? "Division" : "Matrix"
+    println(io, "import Int2Lean.", mod, "\n\nnamespace Int2Lean.Generated.Case_", name)
+    println(io, "set_option autoImplicit false\n")
+    boxesdef(io, "inputA", a)
+    println(io, "theorem inputA_valid : Valid inputA := by decide +kernel")
+    if !unary
+        boxesdef(io, "inputB", b)
+        println(io, "theorem inputB_valid : Valid inputB := by decide +kernel")
+    end
+    emit_operation(io, op, a, b, s, certificate)
+    println(io, "#print axioms result\nend Int2Lean.Generated.Case_", name)
+    Formalization(op, s, String(take!(io)))
+end
+
+"""Write a module containing the input, original result, witness and proof."""
+write_lean(path::AbstractString, f::Formalization) = (write(path,f.source); path)
+
+"""Bundle proofs for one Lean invocation. Each entry has its own namespace."""
+function write_lean(path::AbstractString, proofs::AbstractVector{<:Formalization})
+    isempty(proofs) && throw(ArgumentError("expected at least one formalization"))
+    modules = [split(f.source, '\n'; limit=2) for f in proofs]
+    open(path,"w") do io
+        for header in unique(first.(modules))
+            println(io,header)
+        end
+        for (i,(_,body)) in enumerate(modules)
+            print(io,replace(body, "Int2Lean.Generated.Case_" => "Int2Lean.Batch$i.Case_"))
+        end
+    end
+    path
+end
+
+"""Return true after the kernel checks a single proof or a batch in the pinned project."""
+function verify(proofs::Union{Formalization,AbstractVector{<:Formalization}};
+                lake="lake", project=dirname(@__DIR__))
+    mktempdir() do dir
+        src = write_lean(joinpath(dir, "Certificate.lean"), proofs)
+        run(Cmd(`$lake env lean -DwarningAsError=true $src`; dir=project))
+    end
+    true
+end
+
+end

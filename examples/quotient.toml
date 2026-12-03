@@ -1,0 +1,24 @@
+operation = "rdiv"
+name = "IntervalInverse"
+[A]
+format = "diagonal"
+values = [1,1,1]
+[B]
+format = "sparse"
+rows = 3
+cols = 3
+entries = [[1,1,1],[2,2,1],[3,3,1],[1,2,["-1/16","1/16"]],[2,3,["-1/16","1/16"]]]
+[result]
+format = "background"
+rows = 3
+cols = 3
+default = ["-1/4","1/4"]
+entries = [[1,1,["3/4","5/4"]],[2,2,["3/4","5/4"]],[3,3,["3/4","5/4"]]]
+[certificate]
+radius = "1/4"
+[certificate.preconditioner]
+format = "diagonal"
+values = [1,1,1]
+[certificate.center]
+format = "diagonal"
+values = [1,1,1]

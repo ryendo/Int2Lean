@@ -36,6 +36,38 @@ function traceproof!(b,x)
     end
     visit(x)
 end
+# A direct additive fold over the original blocks. Julia supplies the range of
+# each distinct block, before Lean checks the leaf and four-child inequalities.
+function totalproof!(b,root,op)
+    f=op===:norm2 ? unary_function(:square,nothing) : op===:norm1 ? "abs" : "id"
+    cache=Dict{Int,Tuple{Bounds,String}}()
+    function visit(id)
+        get!(cache,id) do
+            t=b.nodes[id]
+            if t.value!==nothing
+                a=t.value
+                if op in (:norm1,:norm2)
+                    fn=op===:norm2 ? :square : :abs
+                    v=prepared_image(fn,a)
+                    scalar="(fun _ hx => "*unary_step(fn,a,v,"hx",nothing,0)*")"
+                else
+                    v=a
+                    scalar="(fun _ hx => hx)"
+                end
+                count=big(t.m)*t.n
+                s=Bounds(count*v.lo,count*v.hi)
+                body="total_fill $(lit(a)) $(lit(v)) $(lit(s)) $scalar (by decide +kernel)"
+            else
+                ch=map(visit,t.children)
+                s=Bounds(sum(x->x[1].lo,ch),sum(x->x[1].hi,ch))
+                body="total_join "*join(last.(ch)," ")*" (by decide +kernel)"
+            end
+            s,proof!(b,"TotalCert $f b$id $(lit(s))",body)
+        end
+    end
+    visit(root)
+end
+
 function reduction_proof(op::Symbol,A::AbstractMatrix,answer;name=string(op))
     checked_name(name)
     op in REDUCTIONS || throw(ArgumentError("unknown reduction $op"))
@@ -48,8 +80,7 @@ function reduction_proof(op::Symbol,A::AbstractMatrix,answer;name=string(op))
     x=model!(b,A); va=last(validproof!(b,x))
     lines=String[]
     y=x; data="A.val"; hyp="A.property"
-    transform = op in (:norm1,:norminf,:opnorm1,:opnorminf) ? :abs :
-                op===:norm2 ? :square : op===:minimum ? :neg : nothing
+    transform = op in (:norminf,:opnorm1,:opnorminf) ? :abs : op===:minimum ? :neg : nothing
     if transform!==nothing
         y,h=mapblocks!(b,transform,x)
         f=unary_function(transform,nothing)
@@ -62,13 +93,9 @@ function reduction_proof(op::Symbol,A::AbstractMatrix,answer;name=string(op))
         expr="A.val.trace"
         push!(lines,"exact Box.narrow ($h _ A.property) (by decide +kernel)")
     elseif op in (:sum,:mean,:norm1,:norm2)
-        rows,hr=productproof!(b,y,leaf!(b,n,1,Bounds(1,1)))
-        total,ht=productproof!(b,leaf!(b,1,m,Bounds(1,1)),rows)
-        totalbox=QuadMatrix(b.nodes,total)[1,1]
-        push!(lines,"have hr := $hr _ (ones : Reals $n 1) $hyp ones_mem",
-            "have ht := $ht (ones : Reals 1 $m) _ ones_mem hr 0 0",
-            "rw [total_eq] at ht")
-        sumexpr="(∑ i, ∑ j, $data i j)"
+        totalbox,h=totalproof!(b,x,op)
+        push!(lines,"have ht := $h A.val A.property")
+        sumexpr="(∑ i, ∑ j, A.val i j)"
         expr=op===:norm2 ? "frobenius A.val" : op===:mean ? "$sumexpr / $(big(m)*n)" : sumexpr
         body=op===:norm2 ? "Box.root (a:=$(lit(totalbox))) ht (by decide +kernel)" :
             op===:mean ? "Box.divide (a:=$(lit(totalbox))) (b:=⟨$(big(m)*n),$(big(m)*n)⟩) ht ⟨le_rfl,le_rfl⟩ (by decide +kernel)" :
@@ -96,7 +123,8 @@ function reduction_proof(op::Symbol,A::AbstractMatrix,answer;name=string(op))
     end
     io=IOBuffer()
     scope=op===:norm2 ? "Frobenius" : op===:norminf ? "Elementwise" : op in (:opnorm1,:opnorminf) ? "Operator" : nothing
-    quad_preamble(io,b,name,scope===nothing && op!==:norm1 ? "Reductions" : "Norms")
+    mod=op in (:sum,:mean,:norm1,:norm2) ? "BlockSum" : scope===nothing ? "Reductions" : "Norms"
+    quad_preamble(io,b,name,mod)
     println(io,"def inputA := b$x\ndef output : Box := $(lit(s))\ntheorem inputA_valid : Valid inputA := $va")
     if scope!==nothing
         println(io,"open scoped Matrix.Norms.$scope")

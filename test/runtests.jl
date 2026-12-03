@@ -48,3 +48,6 @@ end
 include("structured.jl")
 
 include("basics.jl")
+
+include("indexed_eigen.jl")
+include("fast_paths.jl")

@@ -15,19 +15,24 @@ def LDLCheck {n} (p : Boxes n n) (T : Rats n n) (d : Fin n → ℚ) :=
 instance {n} (p : Boxes n n) (T : Rats n n) (d : Fin n → ℚ) : Decidable (LDLCheck p T d) :=
   @instDecidableAnd _ _ (Nat.decidableForallFin _) (Nat.decidableForallFin _)
 
-theorem ldl_psd {n} {p : Boxes n n} (T : Rats n n) (d : Fin n → ℚ) (ok : LDLCheck p T d)
-    {A : Reals n n} (ha : Encloses p A) (symm : A.IsHermitian) : A.PosSemidef := by
-  let R : Reals n n := T.map (fun q => (q:ℝ))
-  let D : Reals n n := diagonal fun i => (d i:ℝ)
-  let C := R.conjTranspose * D * R
-  have dc : D.PosSemidef := posSemidef_diagonal_iff.mpr (fun i => by exact_mod_cast ok.1 i)
-  have cp : C.PosSemidef := dc.conjTranspose_mul_mul_same R
+def realFactor {n} (T : Rats n n) : Reals n n := T.map (fun q => (q:ℝ))
+
+def signedGram {n} (T : Rats n n) (d : Fin n → ℚ) : Reals n n :=
+  (realFactor T).conjTranspose * diagonal (fun i => (d i:ℝ)) * realFactor T
+
+/-- A diagonally dominant interval residual is positive semidefinite, even for signed pivots. -/
+theorem residual_psd {n} {p : Boxes n n} (T : Rats n n) (d : Fin n → ℚ)
+    (ok : ∀ i, (∑ j ∈ Finset.univ.erase i, (errorBox (p i j) (gramCenter T d i j)).mag) ≤
+      (errorBox (p i i) (gramCenter T d i i)).lo)
+    {A : Reals n n} (ha : Encloses p A) (symm : A.IsHermitian) : (A - signedGram T d).PosSemidef := by
+  let C := signedGram T d
+  have ch : C.IsHermitian := isHermitian_conjTranspose_mul_mul _ (isHermitian_diagonal _)
   have coord i j : C i j = ((gramCenter T d i j : ℚ):ℝ) := by
-    change ((R.conjTranspose * diagonal (fun i => (d i:ℝ))) * R) i j = _
+    change (((realFactor T).conjTranspose * diagonal (fun i => (d i:ℝ))) * realFactor T) i j = _
     rw [Matrix.mul_apply]
-    simp only [Matrix.mul_diagonal,Matrix.conjTranspose_apply,star_trivial, R,Matrix.map_apply, gramCenter,Rat.cast_sum,Rat.cast_mul]
+    simp only [Matrix.mul_diagonal,Matrix.conjTranspose_apply,star_trivial,realFactor,Matrix.map_apply,gramCenter,Rat.cast_sum,Rat.cast_mul]
   let E := A-C
-  have eh : E.IsHermitian := symm.sub cp.1
+  have eh : E.IsHermitian := symm.sub ch
   have enclosure i j : (errorBox (p i j) (gramCenter T d i j)).Holds (E i j) := by
     change ((_:ℚ):ℝ) ≤ A i j-C i j ∧ A i j-C i j ≤ ((_:ℚ):ℝ)
     simp only [errorBox,Rat.cast_sub,coord]; exact ⟨sub_le_sub_right (ha i j).1 _,sub_le_sub_right (ha i j).2 _⟩
@@ -43,9 +48,16 @@ theorem ldl_psd {n} {p : Boxes n n} (T : Rats n n) (d : Fin n → ℚ) (ok : LDL
       (Box.absolute (s:=⟨(errorBox (p i j) _).mig,(errorBox (p i j) _).mag⟩) (enclosure i j) ⟨le_rfl,le_rfl⟩).2)
     simp only [Real.norm_eq_abs] at h
     have upper : (∑ j ∈ Finset.univ.erase i, ((errorBox (p i j) (gramCenter T d i j)).mag:ℝ)) ≤
-        ((errorBox (p i i) (gramCenter T d i i)).lo:ℝ) := by exact_mod_cast ok.2 i
+        ((errorBox (p i i) (gramCenter T d i i)).lo:ℝ) := by exact_mod_cast ok i
     linarith [hr.trans (upper.trans (enclosure i i).1), h.1]
-  simpa [E] using ep.add cp
+  exact ep
+
+theorem ldl_psd {n} {p : Boxes n n} (T : Rats n n) (d : Fin n → ℚ) (ok : LDLCheck p T d)
+    {A : Reals n n} (ha : Encloses p A) (symm : A.IsHermitian) : A.PosSemidef := by
+  have dc : (diagonal fun i => (d i:ℝ)).PosSemidef :=
+    posSemidef_diagonal_iff.mpr (fun i => by exact_mod_cast ok.1 i)
+  have cp : (signedGram T d).PosSemidef := dc.conjTranspose_mul_mul_same (realFactor T)
+  simpa using (residual_psd T d ok.2 ha symm).add cp
 
 theorem spectral_of_psd {m n} (A : Reals m n) (u : ℚ) (hu : 0 ≤ u)
     (psd : (((u:ℝ)^2) • (1 : Reals n n) - A.transpose * A).PosSemidef) : spectralNorm A ≤ u := by

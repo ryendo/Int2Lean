@@ -1,11 +1,20 @@
+# Lower bound in the order of symmetric matrices. Every symmetric member minus
+# this center has a weakly diagonally dominant residual with nonnegative diagonal.
+function lower_symmetric_center(P)
+    n=size(P,1)
+    C=[(midpoint(P[i,j])+midpoint(P[j,i]))/2 for i in 1:n,j in 1:n]
+    for i in 1:n
+        C[i,i]=P[i,i].lo-sum((max(abs(P[i,j].lo-C[i,j]),abs(P[i,j].hi-C[i,j]))
+                               for j in 1:n if j!=i);init=zero(Q))
+    end
+    C
+end
+
 # Remove a symmetric rational center whose remaining interval error is diagonally
 # dominant, then factor the center. Lean checks both properties independently.
 function ldl_factors(P)
     n=size(P,1)
-    S=[(midpoint(P[i,j])+midpoint(P[j,i]))/2 for i in 1:n,j in 1:n]
-    for i in 1:n
-        S[i,i]=P[i,i].lo-sum((max(abs(P[i,j].lo-S[i,j]),abs(P[i,j].hi-S[i,j])) for j in 1:n if i!=j);init=zero(Q))
-    end
+    S=lower_symmetric_center(P)
     T=zeros(Q,n,n); d=zeros(Q,n)
     for k in 1:n
         d[k]=S[k,k]; T[k,k]=1

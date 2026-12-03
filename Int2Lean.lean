@@ -15,3 +15,10 @@ import Int2Lean.Calculus
 import Int2Lean.Univariate
 import Int2Lean.ComplexSpectrum
 import Int2Lean.Norms
+import Int2Lean.BlockSum
+import Int2Lean.BandNorm
+import Int2Lean.RadixProduct
+import Int2Lean.IndexedCertificate
+import Int2Lean.IndexedDiagonal
+import Int2Lean.IndexedTridiagonal
+import Int2Lean.RadixRows

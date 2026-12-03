@@ -1,0 +1,15 @@
+operation = "eigenindex"
+name = "MiddlePencilRoot"
+index = 2
+
+[A]
+format = "dense"
+values = [[4, 1, 0], [1, 5, 1], [0, 1, 9]]
+
+[B]
+format = "dense"
+values = [[2, 1, 0], [1, 2, 0], [0, 0, 2]]
+
+[result]
+format = "interval"
+value = ["3308373/1000000", "3308374/1000000"]

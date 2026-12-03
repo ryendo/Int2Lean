@@ -24,7 +24,11 @@ product_proof(a,b,result;kw...)=formalize(:mul,a,b;result,kw...)
 """Construct a proof of regularity and a supplied right quotient enclosure."""
 quotient_proof(a,b,result;kw...)=formalize(:rdiv,a,b;result,kw...)
 """Construct a proof of a supplied real spectral enclosure or a pair of isolated roots."""
-eigen_proof(a,result;isolate=false,kw...)=formalize(isolate ? :eigpair : :eigen,a;result,kw...)
+function eigen_proof(a,result;isolate=false,index=nothing,kw...)
+    isnothing(index) && return formalize(isolate ? :eigpair : :eigen,a;result,kw...)
+    isolate && throw(ArgumentError("choose either a numbered eigenvalue or pair isolation"))
+    indexed_eigen_proof(a,index,result;kw...)
+end
 
 """Size and representation of an artifact, available before kernel replay."""
 function proof_info(p::Formalization)
@@ -63,6 +67,11 @@ function read_matrix(table)
     elseif format=="background"
         background_bounds(table["rows"],table["cols"],literal_box(table["default"]),
                           ((e[1],e[2],literal_box(e[3])) for e in table["entries"]))
+    elseif format=="symmetric_tridiagonal"
+        diagonal=literal_box.(table["diagonal"])
+        edges=literal_box.(table["offdiagonal"])
+        length(edges)+1==length(diagonal) || throw(DimensionMismatch("expected n-1 off-diagonal entries"))
+        LinearAlgebra.SymTridiagonal(diagonal,edges)
     elseif format=="diagonal"
         Diagonal(literal_box.(table["values"]))
     elseif format=="dense"
@@ -107,7 +116,7 @@ function read_claim(path::AbstractString)
     op=Symbol(d["operation"]); op in operations() || throw(ArgumentError("unknown operation $op"))
     result=read_value(d["result"])
     opts=Dict{Symbol,Any}(:name=>get(d,"name",string(op)))
-    for k in ("depth","power","partitions")
+    for k in ("depth","power","partitions","index")
         haskey(d,k) && (opts[Symbol(k)]=d[k])
     end
     for k in ("backend","wrt","variable","method")

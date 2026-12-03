@@ -69,7 +69,16 @@ function bidiagonal_reduction(op,n)
     A=spdiagm(0=>ones(Int,n),1=>fill(-2,n-1))
     op===:trace ? ()->reduction_proof(:trace,A,n) : ()->determinant_proof(A,1)
 end
-const fixtures=Dict("frobenius"=>n->(()->norm_proof(UniformMatrix(n,n,(3,4)),(3n,4n))),
+function indexed_tridiagonal(n)
+    n>=4 || throw(ArgumentError("indexed-tridiagonal requires at least four rows"))
+    k=n÷2
+    diagvals=vcat(fill(Bounds(1,11//10),k-1),[Bounds(3,3)],fill(Bounds(5,51//10),n-k))
+    edges=fill(Bounds(1//2_000_000,1//1_000_000),n-1)
+    A=SymTridiagonal(diagvals,edges)
+    B=Diagonal(fill(2,n))
+    ()->indexed_eigen_proof(A,k,(1499999//1000000,1500001//1000000);mass=B)
+end
+const fixtures=Dict("indexed-tridiagonal"=>indexed_tridiagonal,"frobenius"=>n->(()->norm_proof(UniformMatrix(n,n,(3,4)),(3n,4n))),
     "spectral-norm"=>n->(()->opnorm_proof(Diagonal(fill((2,3),n)),(2,3))),
     "det"=>n->bidiagonal_reduction(:det,n),"trace"=>n->bidiagonal_reduction(:trace,n),"sparse-add"=>n->irregular_entrywise(:add,n),
     "sparse-sub"=>n->irregular_entrywise(:sub,n),"sparse-product"=>sparse_product,"dense-product"=>dense_product,"tiled-product"=>tiled_product,

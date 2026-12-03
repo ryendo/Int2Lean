@@ -16,6 +16,10 @@ function spectral_norm_proof(A,supplied;name="opnorm",vector=nothing)
     checked_name(name)
     m,n=size(A); min(m,n)>0 || throw(DimensionMismatch("expected nonempty matrix"))
     s=asbounds(supplied)
+    if vector===nothing && A isa Union{Diagonal,SparseMatrixCSC}
+        direct=band_norm(A,s,name)
+        isnothing(direct) || return direct
+    end
     b=QuadBuilder(); x=model!(b,A); va=last(validproof!(b,x))
     lines=String[]; extra=""
     r,c=norm_caps!(b,x,lines,"A.val","A.property")

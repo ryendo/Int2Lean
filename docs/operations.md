@@ -48,7 +48,27 @@ verify(complex_proof(:abs, ComplexBox(3,4); result=5))
 | `condition_proof(A,invbox,s; p, normA, normInv)` | Regularity and enclosure of the product of the two induced norms. Submit the inverse box and both norm enclosures. |
 | `pd_proof(A; margin=q)` | Mathlib positive definiteness for each symmetric member. The checker certifies A−qI positive semidefinite for the supplied strictly positive rational q. |
 | `psd_proof(A)` | Mathlib positive semidefiniteness for every **symmetric** member of the submitted real matrix family |
+| `indexed_eigen_proof(A,k,s; mass=B)` | The kth smallest real eigenvalue, with multiplicity, of a symmetric definite pencil. Omit `mass` for the ordinary problem. |
 | `eigen_proof(A,s)` | Real row-wise or global inclusion, 2×2 isolated real roots with `isolate=true`, or a global complex rectangle with `s::ComplexBox` for a real matrix |
+
+### Numbered eigenvalues
+
+`indexed_eigen_proof(A,k,bracket; mass=nothing, method=:auto, name="indexedEigenvalue")`, `eigen_proof(A,bracket; index=k, mass=B)` and `formalize(:eigenindex,A,B; index=k,result=bracket)` accept an externally computed enclosure. The CLI uses `operation="eigenindex"`, a one-based integer `index`, `A`, an optional `B`, and an interval `result`. To use tridiagonal TOML storage set `format="symmetric_tridiagonal"` with arrays `diagonal` and `offdiagonal` of lengths n and n−1.
+
+For every covered pair the theorem gives a nondecreasing list of n real values satisfying
+`det(A − t B) = det(B) ∏ᵢ (values[i] − t)` for every real t, with `values[k]` inside the supplied closed interval. The generalized theorem includes Mathlib's `B.PosDef`. The lemma `Int2Lean.Indexed.RankedEigenvalue.exists_eigenvector` gives an enclosed value and a nonzero real vector satisfying the pencil equation. Dense point certificates additionally export `concrete_result` for the literal inputs. For uncertain dense coefficients, `SymmetricFamily` ranges over matrices inside every original box with equal mirrored entries. The generated module certifies that their intersections admit a symmetric matrix.
+
+Given endpoints ℓ and u, the checker verifies that the negative indices of A−ℓB and uB−A are at most k−1 and n−k. Strict negatives exclude endpoint zeros from each count. Mathlib's spectral theorem and invariance of the real quadratic signature under congruence connect these two counts to the ordered characteristic roots. Julia computes exact rational witnesses. Lean checks factor identities, residual inequalities and signs without computing eigenvalues.
+
+| Method | Witness and scope |
+|---|---|
+| `:ldl` | Dense rational signed factors of a lower bound on each shifted matrix. Julia accounts for interval error in the diagonal and changes basis when a nonzero off-diagonal pair has zero diagonal. Lean checks a right inverse, the residual's diagonal dominance, and the negative pivot budget. A separate factor proves strict positivity of the mass. Factor generation takes cubic arithmetic work and rational bit sizes may grow. |
+| `:counts` | Diagonal interval families with a positive diagonal mass, and symmetric tridiagonal families with that same mass structure. For a tridiagonal matrix, twice the largest off-diagonal magnitude bounds the lost diagonal margin. Equal consecutive coefficient pairs share a count, and a balanced tree adds counts for disjoint index sets. Symmetric CSC inputs with these patterns are recognized directly. |
+| `:auto` | Uses structured counts when available. If a tridiagonal count is inconclusive at order ≤64, tries dense factorization. An explicit `:ldl` permits dense elimination for larger sparse inputs when the caller has budgeted for it. |
+
+The tridiagonal comparison can be too coarse for tightly spaced eigenvalues. Dense interval residuals can also be inconclusive. Julia reports `ProofWitnessUnavailable` when a sufficient witness fails. Supply the original problem and bracket to verify any enclosure obtained from an external solver, including a VEIGS run. Int2Lean implements its own certification methods for the numbered-eigenvalue problem described by Liu and Yanagisawa. [Upstream veigs](https://github.com/yuuka-math/veigs)
+
+### Operator norms
 
 The Euclidean operator norm checker first tries the row/column (Schur) upper bound and column lower bounds. It can then use the Gram matrix. For small difficult cases it prepares a rational LDLᵀ certificate for u²I−AᵀA and a direction v for the lower bound. A floating-point SVD can suggest v. Lean checks ‖Av‖² ≥ l²‖v‖² and v ≠ 0 using exact rational data. Pass `vector=[...]` to supply your own direction. Automatic SVD search is limited to inputs with both dimensions at most 64. The dense LDLᵀ spectral fallback is limited to Gram order 64. The bounds obtained from interval enclosures can be conservative.
 
@@ -78,7 +98,7 @@ The polynomial theorem uses Mathlib’s `Polynomial.eval`. Coefficients may be i
 
 ## TOML and dispatch
 
-Run `julia --project=. bin/int2lean.jl operations` for the registry. Use `A`, optionally `B`, and `result` for positional numeric operands. `format="vector"` takes `values`, `"interval"` takes `value`, `"boolean"` takes a Boolean `value`, `"complex"` takes `real` and `imag`, and `"empty"` represents an empty intersection. All matrix layouts in the README are accepted. For functions of named variables, supply `formula` and a `domain` table with parallel `variables` and `bounds` arrays. A Jacobian takes a list of `formulas`. Root certificates take a formula and the bracket in `result`. Integration takes its domain in `A`. The operation-specific options include `p` (1, 2, or the string `"Inf"`), `power`, `depth`, `method`, `variable`, `wrt`, `partitions`, `direction`, `normA`, and `normInv`.
+Run `julia --project=. bin/int2lean.jl operations` for the registry. Use `A`, optionally `B`, and `result` for positional numeric operands. `format="vector"` takes `values`, `"interval"` takes `value`, `"boolean"` takes a Boolean `value`, `"complex"` takes `real` and `imag`, and `"empty"` represents an empty intersection. All matrix layouts in the README are accepted. For functions of named variables, supply `formula` and a `domain` table with parallel `variables` and `bounds` arrays. A Jacobian takes a list of `formulas`. Root certificates take a formula and the bracket in `result`. Integration takes its domain in `A`. The operation-specific options include `index`, `p` (1, 2, or the string `"Inf"`), `power`, `depth`, `method`, `variable`, `wrt`, `partitions`, `direction`, `normA`, and `normInv`.
 
 [Norm claim](../examples/norm.toml) · [Derivative claim](../examples/derivative.toml) · [Julia examples](../examples/basics.jl)
 

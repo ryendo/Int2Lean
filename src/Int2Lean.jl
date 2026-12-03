@@ -1,6 +1,7 @@
 module Int2Lean
 
 using IntervalArithmetic: BareInterval, Interval, inf, sup, isempty_interval
+import LinearAlgebra
 using LinearAlgebra: SingularException, Diagonal, svd
 using SparseArrays: SparseMatrixCSC, nzrange, rowvals, nonzeros, sparse
 using TOML
@@ -8,6 +9,7 @@ using TOML
 export sum_proof, difference_proof, product_proof, quotient_proof, eigen_proof, proof_info, read_claim, sparse_bounds, background_bounds
 export Formalization, formalize, write_lean, verify, Bounds, ProofWitnessUnavailable, UniformMatrix, TiledMatrix, ResidualCertificate
 
+export indexed_eigen_proof
 export pd_proof, psd_proof, condition_proof, scale_proof, operations, inverse_proof, solve_proof, transpose_proof, dot_proof, matvec_proof, outer_proof
 export ComplexBox, complex_proof
 export integral_proof, root_proof, expression_proof, polynomial_proof, derivative_proof, gradient_proof, jacobian_proof
@@ -54,6 +56,7 @@ end
 include("witnesses.jl")
 include("emit.jl")
 include("quadtree.jl")
+include("radix_product.jl")
 include("spectral_rows.jl")
 include("diagonal.jl")
 include("residual.jl")
@@ -64,6 +67,9 @@ include("entrywise.jl")
 include("reductions.jl")
 include("geometry.jl")
 include("positivity.jl")
+include("indexed_eigen.jl")
+include("indexed_diagonal.jl")
+include("band_norm.jl")
 include("operator_norm.jl")
 include("transforms.jl")
 include("determinant.jl")
@@ -91,7 +97,14 @@ function matrix_formalize(op::Symbol, input::AbstractMatrix, others::AbstractMat
     certificate isa ResidualCertificate && (op!==:rdiv || backend===:dense) &&
         throw(ArgumentError("a ResidualCertificate requires structured right division"))
     occursin(r"\A[A-Za-z][A-Za-z0-9_]*\z", name) || throw(ArgumentError("invalid theorem namespace"))
-    backend in (:auto,:dense,:quad,:palette) || throw(ArgumentError("unknown backend $backend"))
+    backend in (:auto,:dense,:quad,:palette,:radix) || throw(ArgumentError("unknown backend $backend"))
+    if backend===:radix || (op===:mul && backend===:auto && isnothing(certificate) &&
+            all(M->M isa StridedMatrix,(input,only(others),result)) && big(size(input,1))*size(input,2)*size(result,2)>=256)
+        op===:mul && isnothing(certificate) || throw(ArgumentError("the radix backend accepts point products without an explicit term witness"))
+        proof=radix_product(input,only(others),result,name)
+        !isnothing(proof) && return proof
+        backend===:radix && throw(ProofWitnessUnavailable("radix verification requires finite point inputs and output on the product denominator grid"))
+    end
     if op===:eigen && result isa Union{Bounds,Interval,BareInterval,ComplexBox}
         isnothing(certificate) && backend in (:auto,:quad) || throw(ArgumentError("global spectral bounds use the block checker"))
         return global_spectrum(input,result isa ComplexBox ? result : asbounds(result),name)

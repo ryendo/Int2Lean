@@ -31,7 +31,7 @@ verify(p)                              # returns true after successful kernel re
 write_lean("ExternalProduct.lean", p)
 ```
 
-Julia supplies two term bounds, $2x\in[2,4]$ and $3y\in[-3,3]$. Lean checks them against the input boxes and checks that the interval $[2+(-3),\,4+3]$ fits the submitted output. The following excerpt comes directly from the generated module.
+Julia supplies two term bounds, $2x\in[2,4]$ and $3y\in[-3,3]$. Lean checks them against the input boxes and checks that the interval $[2+(-3),4+3]$ fits the submitted output. The following excerpt comes directly from the generated module.
 
 ```lean
 def termBounds : Terms 1 2 1 :=
@@ -334,7 +334,7 @@ For a proposed enclosure of $AB^{-1}$, supply a point right preconditioner $R$, 
 \forall i,j,\quad \bigl|(AR-XBR)_{ij}\bigr|\le r(1-q)\,.
 ```
 
-These inequalities give $\det B\ne 0$ and $\lvert(AB^{-1}-X)_{ij}\rvert\le r$ for every entry. A final containment check places each $[X_{ij}-r,X_{ij}+r]$ inside the submitted output interval. [Residual lemma](Int2Lean/Residual.lean)
+These inequalities give $\det B\ne 0$ and $`\lvert(AB^{-1}-X)_{ij}\rvert\le r`$ for every entry. A final containment check places each $`[X_{ij}-r,X_{ij}+r]`$ inside the submitted output interval. [Residual lemma](Int2Lean/Residual.lean)
 
 ```julia
 using LinearAlgebra

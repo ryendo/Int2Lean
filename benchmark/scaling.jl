@@ -65,7 +65,13 @@ function interval_quotient(n)
     ()->quotient_proof(identity,b,output;certificate=witness,name="IntervalQuotient")
 end
 
-const fixtures=Dict("sparse-add"=>n->irregular_entrywise(:add,n),
+function bidiagonal_reduction(op,n)
+    A=spdiagm(0=>ones(Int,n),1=>fill(-2,n-1))
+    op===:trace ? ()->reduction_proof(:trace,A,n) : ()->determinant_proof(A,1)
+end
+const fixtures=Dict("frobenius"=>n->(()->norm_proof(UniformMatrix(n,n,(3,4)),(3n,4n))),
+    "spectral-norm"=>n->(()->opnorm_proof(Diagonal(fill((2,3),n)),(2,3))),
+    "det"=>n->bidiagonal_reduction(:det,n),"trace"=>n->bidiagonal_reduction(:trace,n),"sparse-add"=>n->irregular_entrywise(:add,n),
     "sparse-sub"=>n->irregular_entrywise(:sub,n),"sparse-product"=>sparse_product,"dense-product"=>dense_product,"tiled-product"=>tiled_product,
     "irregular-eigen"=>irregular_eigen,"diagonal-quotient"=>diagonal_quotient,
     "interval-quotient"=>interval_quotient)

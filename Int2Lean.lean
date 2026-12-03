@@ -6,3 +6,12 @@ import Int2Lean.SparseSpectrum
 import Int2Lean.Residual
 import Int2Lean.Palette
 import Int2Lean.GlobalSpectrum
+import Int2Lean.Geometry
+import Int2Lean.Determinant
+import Int2Lean.Positivity
+import Int2Lean.Complex
+import Int2Lean.Trig
+import Int2Lean.Calculus
+import Int2Lean.Univariate
+import Int2Lean.ComplexSpectrum
+import Int2Lean.Norms

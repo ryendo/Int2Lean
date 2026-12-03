@@ -72,20 +72,30 @@ function center!(b,x)
         id,""
     end[1]
 end
-function residual_formalize(A,B,S,name,cert)
+function residual_formalize(A,B,S,name,cert;identity_numerator=false)
     m,n=size(A)
     size(B)==(n,n) && size(S)==(m,n) && min(m,n)>0 || throw(DimensionMismatch("right division shapes"))
     b=QuadBuilder()
     a,d,s=model!(b,A),model!(b,B),model!(b,S)
     if isnothing(cert)
-        # The default preconditioner is diagonal and needs only the diagonal of B.
         D=QuadMatrix(b.nodes,d)
-        weights=map(1:n) do i
-            center=midpoint(D[i,i])
-            iszero(center) && throw(ProofWitnessUnavailable("zero diagonal midpoint; supply a ResidualCertificate"))
-            inv(center)
+        rp=if n<=32
+            M=[midpoint(D[i,j]) for i in 1:n,j in 1:n]
+            R=try
+                inv(M)
+            catch err
+                err isa SingularException || rethrow()
+                throw(ProofWitnessUnavailable("singular midpoint matrix; supply a ResidualCertificate"))
+            end
+            model!(b,R)
+        else
+            weights=map(1:n) do i
+                center=midpoint(D[i,i])
+                iszero(center) && throw(ProofWitnessUnavailable("zero diagonal midpoint; supply a ResidualCertificate"))
+                inv(center)
+            end
+            model!(b,Diagonal(weights))
         end
-        rp=model!(b,Diagonal(weights))
         xp=center!(b,s)
         radius=minimum(x->(x.hi-x.lo)/2,leafvalues(b,s))
     else
@@ -111,9 +121,14 @@ function residual_formalize(A,B,S,name,cert)
     _,herr=inclusion!(b,e,errorbox)
     _,hout=entryproof!(b,:add,xp,leaf!(b,m,n,Bounds(-radius,radius)),s)
     io=IOBuffer()
+    if identity_numerator
+        ident,hident=identityproof!(b,n)
+        _,iinc=inclusion!(b,ident,a)
+    end
     quad_preamble(io,b,name,"Residual")
     println(io,"def inputA := b$a\ndef inputB := b$d\ndef output := b$s")
     println(io,"theorem inputA_valid : Valid inputA := $va\ntheorem inputB_valid : Valid inputB := $vb")
+    identity_numerator && println(io,"theorem identity_mem : Encloses inputA 1 := $iinc _ $hident")
     println(io,"theorem result (A : Family inputA) (B : Family inputB) : B.val.det ≠ 0 ∧ Encloses output (A.val * B.val⁻¹) := by")
     println(io,"  let R := lowerMatrix b$rp\n  let X := lowerMatrix b$xp")
     println(io,"  have hr : Encloses b$rp R := lower_mem $vr\n  have hx : Encloses b$xp X := lower_mem $vx")
@@ -121,6 +136,6 @@ function residual_formalize(A,B,S,name,cert)
     println(io,"  have hz : Encloses b$defect (1-B.val*R) := fun i j => $hdef i j _ _ ($hi i j) (hc i j)")
     println(io,"  have he : Encloses b$e (A.val*R-X*(B.val*R)) := fun i j => $he i j _ _ (ha i j) (hxc i j)")
     println(io,"  exact finish_residual (err:=$(lit(Bounds(-err,err)))) (radius:=$(lit(Bounds(-radius,radius)))) (q:=$(rat(q))) (r:=$(rat(radius))) (e:=$(rat(err))) A B R X hx hz $hcap ($herr _ he) $hout (by decide +kernel)")
-    println(io,"#print axioms result\nend Int2Lean.Generated.Case_$name")
+    println(io,"#int2lean_check result\n#print axioms result\nend Int2Lean.Generated.Case_$name")
     Formalization(:rdiv,QuadMatrix(b.nodes,s),String(take!(io)))
 end

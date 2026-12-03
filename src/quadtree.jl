@@ -308,6 +308,6 @@ function quad_formalize(op,A,B,S,name)
     println(io,"def inputA := b$x\ndef inputB := b$y\ndef output := b$s")
     println(io,"theorem inputA_valid : Valid inputA := $va\ntheorem inputB_valid : Valid inputB := $vb")
     println(io,"theorem result (A : Family inputA) (B : Family inputB) : Encloses output (A.val $sign B.val) :=\n  $body")
-    println(io,"#print axioms result\nend Int2Lean.Generated.Case_$name")
+    println(io,"#int2lean_check result\n#print axioms result\nend Int2Lean.Generated.Case_$name")
     Formalization(op,QuadMatrix(b.nodes,s),String(take!(io)))
 end

@@ -105,6 +105,6 @@ function sparse_eigen(A,answer,name)
     println(io,"theorem inputA_valid : Valid inputA := valid rows")
     println(io,"theorem result (A : Family inputA) (x : ℝ) (hx : Module.End.HasEigenvalue A.val.toLin' x) :")
     println(io,"    ∃ i, (rows i).output.Holds x := @enclosed $n rows A x hx")
-    println(io,"#print axioms result\nend Int2Lean.Generated.Case_$name")
+    println(io,"#int2lean_check result\n#print axioms result\nend Int2Lean.Generated.Case_$name")
     Formalization(:eigen,intervals,String(take!(io)))
 end

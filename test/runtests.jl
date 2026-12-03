@@ -46,3 +46,5 @@ using LinearAlgebra: I
 end
 
 include("structured.jl")
+
+include("basics.jl")

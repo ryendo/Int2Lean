@@ -1,6 +1,6 @@
 name = "Int2Lean"
 uuid = "d2afa627-cc01-485f-a1e8-a216b4355b08"
-version = "0.2.0"
+version = "0.3.0"
 
 [deps]
 TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"

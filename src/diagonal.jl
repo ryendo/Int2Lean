@@ -76,7 +76,7 @@ function divproof!(b,v,x,y,s)
         s,proof!(b,"DivEntry $(node(x)) v$y $(node(s))",body)
     end
 end
-function diagonal_division(A,values,S,name)
+function diagonal_division(A,values,S,name;identity_numerator=false)
     m,n=size(A)
     length(values)==n && m>0 && n>0 && size(S)==(m,n) || throw(DimensionMismatch("diagonal division shapes"))
     b,v=QuadBuilder(),VectorModel()
@@ -85,11 +85,16 @@ function diagonal_division(A,values,S,name)
     _,h=divproof!(b,v,x,y,s)
     io=IOBuffer()
     _,va=validproof!(b,x)
+    if identity_numerator
+        ident,hident=identityproof!(b,n)
+        _,iinc=inclusion!(b,ident,x)
+    end
     quad_preamble(io,b,name,"Diagonal"; extra=vsource(v))
     println(io,"def inputA := b$x\ndef divisor := v$y\ndef inputB := diagBoxes divisor\ndef output := b$s")
     println(io,"theorem inputA_valid : Valid inputA := $va\ntheorem inputB_valid : Valid inputB := valid_diagonal vv$y")
+    identity_numerator && println(io,"theorem identity_mem : Encloses inputA 1 := $iinc _ $hident")
     println(io,"theorem result (A : Family inputA) (B : Family inputB) :")
     println(io,"    B.val.det ≠ 0 ∧ Encloses output (A.val * B.val⁻¹) := diagonal_div reg$y $h A B")
-    println(io,"#print axioms result\nend Int2Lean.Generated.Case_$name")
+    println(io,"#int2lean_check result\n#print axioms result\nend Int2Lean.Generated.Case_$name")
     Formalization(:rdiv,QuadMatrix(b.nodes,s),String(take!(io)))
 end

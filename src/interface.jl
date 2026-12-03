@@ -29,7 +29,7 @@ eigen_proof(a,result;isolate=false,kw...)=formalize(isolate ? :eigpair : :eigen,
 """Size and representation of an artifact, available before kernel replay."""
 function proof_info(p::Formalization)
     header=first(split(p.source,'\n';limit=2))
-    (operation=p.operation, result_size=p.result isa Bounds ? () : size(p.result), checker=split(header,'.')[end],
+    (operation=p.operation, result_size=p.result isa AbstractArray ? size(p.result) : (), checker=split(header,'.')[end],
      source_bytes=sizeof(p.source), named_subproofs=count("private theorem ",p.source))
 end
 
@@ -75,24 +75,65 @@ function read_matrix(table)
     end
 end
 
-"""Read an external enclosure claim from TOML and construct its Lean proof source."""
+function read_value(t)
+    fmt=t["format"]
+    if fmt=="interval"
+        return literal_box(t["value"])
+    elseif fmt in ("vector","ranges")
+        return literal_box.(t["values"])
+    elseif fmt=="complex"
+        return ComplexBox(literal_box(t["real"]),literal_box(t["imag"]))
+    elseif fmt=="boolean"
+        t["value"] isa Bool || throw(ArgumentError("expected a Boolean value"))
+        return t["value"]
+    elseif fmt=="empty"
+        return nothing
+    end
+    read_matrix(t)
+end
+
+function read_domain(d)
+    vars=Tuple(Symbol.(d["variables"]))
+    vals=literal_box.(d["bounds"])
+    length(unique(vars))==length(vars)==length(vals) && !isempty(vars) ||
+        throw(ArgumentError("supply one box per distinct variable"))
+    NamedTuple{vars}(Tuple(vals))
+end
+
+"""Read a data-only TOML claim. Numeric endpoints are integers or quoted rationals;
+formula strings pass through the same restricted expression translator as quoted Julia syntax."""
 function read_claim(path::AbstractString)
     d=TOML.parsefile(path)
-    op=Symbol(d["operation"])
-    backend=Symbol(get(d,"backend","auto"))
-    name=get(d,"name",string(op))
-    a=read_matrix(d["A"])
-    if op in (:eigen,:eigpair)
-        if op===:eigen && d["result"]["format"]=="interval"
-            return eigen_proof(a,literal_box(d["result"]["value"]);backend,name)
-        end
-        d["result"]["format"]=="ranges" || throw(ArgumentError("expected ranges"))
-        return formalize(op,a;result=literal_box.(d["result"]["values"]),backend,name)
+    op=Symbol(d["operation"]); op in operations() || throw(ArgumentError("unknown operation $op"))
+    result=read_value(d["result"])
+    opts=Dict{Symbol,Any}(:name=>get(d,"name",string(op)))
+    for k in ("depth","power","partitions")
+        haskey(d,k) && (opts[Symbol(k)]=d[k])
     end
-    cert=if haskey(d,"certificate")
+    for k in ("backend","wrt","variable","method")
+        haskey(d,k) && (opts[Symbol(k)]=Symbol(d[k]))
+    end
+    if haskey(d,"p")
+        opts[:p]=d["p"]=="Inf" ? Inf : d["p"]=="fro" ? :fro : d["p"]
+    end
+    for k in ("normA","normInv")
+        haskey(d,k) && (opts[Symbol(k)]=literal_box(d[k]))
+    end
+    haskey(d,"margin") && (opts[:margin]=literal_endpoint(d["margin"]))
+    haskey(d,"direction") && (opts[:vector]=literal_endpoint.(d["direction"]))
+    if haskey(d,"certificate")
         c=d["certificate"]
-        op===:rdiv || throw(ArgumentError("the TOML certificate format is for right division"))
-        ResidualCertificate(read_matrix(c["preconditioner"]),read_matrix(c["center"]),literal_endpoint(c["radius"]))
+        op in (:rdiv,:solve,:inverse,:cond) || throw(ArgumentError("unexpected residual certificate"))
+        opts[:certificate]=ResidualCertificate(read_matrix(c["preconditioner"]),read_matrix(c["center"]),literal_endpoint(c["radius"]))
     end
-    formalize(op,a,read_matrix(d["B"]);result=read_matrix(d["result"]),certificate=cert,backend,name)
+    if op in (:expression,:derivative,:gradient,:jacobian)
+        expr=op===:jacobian ? Meta.parse.(d["formulas"]) : Meta.parse(d["formula"])
+        return formalize(op,expr,read_domain(d["domain"]);result,opts...)
+    elseif op===:root
+        return formalize(op,Meta.parse(d["formula"]);result,opts...)
+    elseif op===:integral
+        return formalize(op,Meta.parse(d["formula"]),read_value(d["A"]);result,opts...)
+    end
+    args=[read_value(d[key]) for key in ("A","B") if haskey(d,key)]
+    formalize(op,args...;result,opts...)
 end

@@ -47,6 +47,15 @@ function global_spectrum(A,s,name;rows=nothing)
     _,h=inclusion!(b,x,y)
     _,va=validproof!(b,x)
     io=IOBuffer()
+    if s isa ComplexBox
+        quad_preamble(io,b,name,"ComplexSpectrum")
+        println(io,"def inputA := b$x\ndef output : Rectangle := ",lit(s))
+        println(io,"theorem inputA_valid : Valid inputA := $va")
+        println(io,"theorem result (A : Family inputA) (z : ℂ) (hz : Module.End.HasEigenvalue (A.val.map Complex.ofReal).toLin' z) : output.Holds z := by")
+        println(io,"  have cover : Included inputA (pattern $n $(lit(d)) $(lit(o))) := $hy ▸ $h")
+        println(io,"  exact global_complex (w:=$(rat(magnitude(o)))) cover (by decide +kernel) A z hz")
+        return finish_artifact(io,:eigen,s,name)
+    end
     quad_preamble(io,b,name,"GlobalSpectrum")
     println(io,"def inputA := b$x\ndef output : Box := ",lit(s))
     println(io,"theorem inputA_valid : Valid inputA := $va")
@@ -59,6 +68,6 @@ function global_spectrum(A,s,name;rows=nothing)
         println(io,"theorem result (A : Family inputA) (t : ℝ) (ht : Module.End.HasEigenvalue A.val.toLin' t) :")
         println(io,"    ∃ i, (ranges i).Holds t := ⟨0, global_range A t ht⟩")
     end
-    println(io,"#print axioms result\nend Int2Lean.Generated.Case_$name")
+    println(io,"#int2lean_check result\n#print axioms result\nend Int2Lean.Generated.Case_$name")
     Formalization(:eigen,isnothing(rows) ? s : rows,String(take!(io)))
 end

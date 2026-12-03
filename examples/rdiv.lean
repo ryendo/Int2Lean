@@ -49,5 +49,6 @@ theorem result (A : Family inputA) (B : Family inputB) :
     enclosed_sub (P := preA) (Q := centerB) (by decide +kernel) ⟨_, hA⟩ ⟨_, hX⟩
   exact enclosed_right_div A B R.val center hC hE majorant radius margin
     (by decide +kernel) (by decide +kernel)
+#int2lean_check result
 #print axioms result
 end Int2Lean.Generated.Case_rdiv

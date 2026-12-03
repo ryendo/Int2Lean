@@ -1,3 +1,4 @@
+import Int2Lean.Audit
 import Mathlib.Data.Real.Basic
 import Mathlib.Tactic.NormNum
 
@@ -11,6 +12,8 @@ structure Box where
 namespace Box
 
 def Holds (a : Box) (x : ℝ) : Prop := (a.lo : ℝ) ≤ x ∧ x ≤ (a.hi : ℝ)
+
+theorem holds_iff_mem_Icc (a : Box) (x : ℝ) : a.Holds x ↔ x ∈ Set.Icc (a.lo : ℝ) (a.hi : ℝ) := Iff.rfl
 
 def BoundedBy (a : Box) (w : ℚ) : Prop := -w ≤ a.lo ∧ a.hi ≤ w
 instance (a : Box) (w : ℚ) : Decidable (a.BoundedBy w) :=

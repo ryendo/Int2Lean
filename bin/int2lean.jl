@@ -3,6 +3,7 @@ using Int2Lean
 
 const usage = """
 Usage: julia --project=. bin/int2lean.jl <command>
+  operations                         List supported operation names
   inspect CLAIM.toml                 Show the operation, checker and certificate size
   emit CLAIM.toml PROOF.lean         Write the named theorem and proof
   check CLAIM.toml [PROOF.lean]      Check the theorem and optionally save it after success
@@ -14,7 +15,9 @@ function main(args)
         return 0
     end
     cmd=args[1]
-    if cmd=="replay" && length(args)==2
+    if cmd=="operations" && length(args)==1
+        println(join(operations(), " "))
+    elseif cmd=="replay" && length(args)==2
         src=abspath(args[2])
         run(Cmd(`lake env lean -DwarningAsError=true $src`;dir=dirname(@__DIR__)))
     elseif (cmd=="emit" && length(args)==3) || (cmd=="check" && length(args) in (2,3)) ||

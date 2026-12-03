@@ -21,5 +21,6 @@ def w4 : DetWitness :=
 theorem result (A : Family inputA) : TwoEigenvalues A.val lowerRoot upperRoot :=
   isolated_pair A w1 w2 w3 w4 (by decide +kernel) (by decide +kernel)
     (by decide +kernel) (by decide +kernel) (by decide +kernel)
+#int2lean_check result
 #print axioms result
 end Int2Lean.Generated.Case_eigpair

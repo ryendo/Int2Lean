@@ -1,0 +1,12 @@
+operation = "derivative"
+name = "PartialDerivative"
+formula = "x*y + x^2"
+wrt = "x"
+
+[domain]
+variables = ["x", "y"]
+bounds = [[1, 2], [3, 4]]
+
+[result]
+format = "interval"
+value = [5, 8]

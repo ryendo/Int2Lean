@@ -13,5 +13,6 @@ def ranges : Fin 2 → Box :=
 theorem result (A : Family inputA) (t : ℝ) (h : Module.End.HasEigenvalue A.val.toLin' t) :
     ∃ i, (ranges i).Holds t :=
   real_eigen_enclosed majorant (by decide +kernel) A h
+#int2lean_check result
 #print axioms result
 end Int2Lean.Generated.Case_eigen

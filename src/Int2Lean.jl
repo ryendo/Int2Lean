@@ -1,12 +1,18 @@
 module Int2Lean
 
 using IntervalArithmetic: BareInterval, Interval, inf, sup, isempty_interval
-using LinearAlgebra: SingularException, Diagonal
+using LinearAlgebra: SingularException, Diagonal, svd
 using SparseArrays: SparseMatrixCSC, nzrange, rowvals, nonzeros, sparse
 using TOML
 
 export sum_proof, difference_proof, product_proof, quotient_proof, eigen_proof, proof_info, read_claim, sparse_bounds, background_bounds
-export formalize, write_lean, verify, Bounds, ProofWitnessUnavailable, UniformMatrix, TiledMatrix, ResidualCertificate
+export Formalization, formalize, write_lean, verify, Bounds, ProofWitnessUnavailable, UniformMatrix, TiledMatrix, ResidualCertificate
+
+export pd_proof, psd_proof, condition_proof, scale_proof, operations, inverse_proof, solve_proof, transpose_proof, dot_proof, matvec_proof, outer_proof
+export ComplexBox, complex_proof
+export integral_proof, root_proof, expression_proof, polynomial_proof, derivative_proof, gradient_proof, jacobian_proof
+export determinant_proof, box_proof
+export scalar_proof, map_proof, reduction_proof, norm_proof, opnorm_proof
 
 const Q = Rational{BigInt}
 const Endpoint = Union{Integer,Rational,AbstractFloat}
@@ -39,9 +45,9 @@ struct ProofWitnessUnavailable <: Exception
 end
 Base.showerror(io::IO, e::ProofWitnessUnavailable) = print(io, e.reason)
 
-struct Formalization
+struct Formalization{T}
     operation::Symbol
-    result::Union{AbstractMatrix{Bounds},AbstractVector{Bounds},Bounds}
+    result::T
     source::String
 end
 
@@ -54,6 +60,17 @@ include("residual.jl")
 include("interface.jl")
 include("palette.jl")
 include("global_spectrum.jl")
+include("entrywise.jl")
+include("reductions.jl")
+include("geometry.jl")
+include("positivity.jl")
+include("operator_norm.jl")
+include("transforms.jl")
+include("determinant.jl")
+include("expressions.jl")
+include("complex.jl")
+include("derived.jl")
+include("dispatch.jl")
 
 function boxmatrix(x, dims=nothing)
     x isa AbstractMatrix && !isempty(x) || throw(ArgumentError("expected a nonempty matrix"))
@@ -62,7 +79,7 @@ function boxmatrix(x, dims=nothing)
 end
 
 """Formalize the supplied result verbatim. No output bound or spectral bracket is selected here."""
-function formalize(op::Symbol, input::AbstractMatrix, others::AbstractMatrix...;
+function matrix_formalize(op::Symbol, input::AbstractMatrix, others::AbstractMatrix...;
                    result, certificate=nothing, name=string(op), backend=:auto)
     op in (:add,:sub,:mul,:rdiv,:eigen,:eigpair) || throw(ArgumentError("unknown operation $op"))
     unary = op in (:eigen,:eigpair)
@@ -75,9 +92,9 @@ function formalize(op::Symbol, input::AbstractMatrix, others::AbstractMatrix...;
         throw(ArgumentError("a ResidualCertificate requires structured right division"))
     occursin(r"\A[A-Za-z][A-Za-z0-9_]*\z", name) || throw(ArgumentError("invalid theorem namespace"))
     backend in (:auto,:dense,:quad,:palette) || throw(ArgumentError("unknown backend $backend"))
-    if op===:eigen && result isa Union{Bounds,Interval,BareInterval}
+    if op===:eigen && result isa Union{Bounds,Interval,BareInterval,ComplexBox}
         isnothing(certificate) && backend in (:auto,:quad) || throw(ArgumentError("global spectral bounds use the block checker"))
-        return global_spectrum(input,asbounds(result),name)
+        return global_spectrum(input,result isa ComplexBox ? result : asbounds(result),name)
     end
     if op===:eigen && input isa UniformMatrix && backend!==:dense && isnothing(certificate)
         n=size(input,1)
@@ -147,7 +164,7 @@ function formalize(op::Symbol, input::AbstractMatrix, others::AbstractMatrix...;
         println(io, "theorem inputB_valid : Valid inputB := by decide +kernel")
     end
     emit_operation(io, op, a, b, s, certificate)
-    println(io, "#print axioms result\nend Int2Lean.Generated.Case_", name)
+    println(io, "#int2lean_check result\n#print axioms result\nend Int2Lean.Generated.Case_", name)
     Formalization(op, s, String(take!(io)))
 end
 
@@ -157,9 +174,13 @@ write_lean(path::AbstractString, f::Formalization) = (write(path,f.source); path
 """Bundle proofs for one Lean invocation. Each entry has its own namespace."""
 function write_lean(path::AbstractString, proofs::AbstractVector{<:Formalization})
     isempty(proofs) && throw(ArgumentError("expected at least one formalization"))
-    modules = [split(f.source, '\n'; limit=2) for f in proofs]
+    modules = map(proofs) do p
+        start=findfirst("namespace Int2Lean.Generated.Case_",p.source)
+        prefix=p.source[1:prevind(p.source,first(start))]
+        (split(strip(prefix),'\n'),SubString(p.source,first(start)))
+    end
     open(path,"w") do io
-        for header in unique(first.(modules))
+        for header in unique(vcat(first.(modules)...))
             println(io,header)
         end
         for (i,(_,body)) in enumerate(modules)

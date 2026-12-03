@@ -51,3 +51,5 @@ include("basics.jl")
 
 include("indexed_eigen.jl")
 include("fast_paths.jl")
+
+include("interop.jl")

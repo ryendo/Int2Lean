@@ -8,6 +8,7 @@ Usage: julia --project=. bin/int2lean.jl <command>
   emit CLAIM.toml PROOF.lean         Write the named theorem and proof
   check CLAIM.toml [PROOF.lean]      Check the theorem and optionally save it after success
   replay PROOF.lean                  Replay a previously emitted module using Lake
+Use - for CLAIM.toml to read a claim from standard input.
 """
 function main(args)
     if isempty(args) || args[1] in ("-h","--help","help")
@@ -22,7 +23,7 @@ function main(args)
         run(Cmd(`lake env lean -DwarningAsError=true $src`;dir=dirname(@__DIR__)))
     elseif (cmd=="emit" && length(args)==3) || (cmd=="check" && length(args) in (2,3)) ||
            (cmd=="inspect" && length(args)==2)
-        proof=read_claim(args[2])
+        proof=args[2]=="-" ? read_claim(stdin) : read_claim(args[2])
         if cmd=="inspect"
             for (k,v) in pairs(proof_info(proof))
                 println(k," = ",v)

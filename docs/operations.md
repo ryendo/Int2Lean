@@ -1,6 +1,6 @@
 # Choosing a certificate
 
-Each call takes the result obtained by the caller. Generation returns a `Formalization`. Call `verify(p)` to replay it or `write_lean(path,p)` to save the module. A vector of artifacts shares one Lean invocation. A scalar output can be a point, an endpoint pair, a `Bounds`, or an interval from IntervalArithmetic.jl.
+Each operation takes a result computed by the caller. The default Julia API accepts IntervalArithmetic.jl objects directly. Other producers, including MATLAB with INTLAB and C++ with kv, can submit the same operation through TOML. Generation returns a `Formalization`. Call `verify(p)` to replay it or `write_lean(path,p)` to save the module. A vector of artifacts shares one Lean invocation. A scalar output can be a point, an endpoint pair, a `Bounds`, or an interval from IntervalArithmetic.jl.
 
 ## Interval geometry
 
@@ -98,6 +98,18 @@ The polynomial theorem uses Mathlib’s `Polynomial.eval`. Coefficients may be i
 
 ## TOML and dispatch
 
+A producer writes the operation, any options, the input boxes and the claimed result. Use `read_claim(path)` or `read_claim(io)` from Julia. In the CLI, `check claim.toml Output.lean` reads a file and `check - Output.lean` reads standard input. Both run the same checker as the native API.
+
+| TOML endpoint | Exact real value |
+|---|---|
+| `2` or `"2"` | The integer 2. Quoted integers can have arbitrary length. |
+| `"1/10"` | The rational 1/10. The denominator must be positive. |
+| `"f64:3fb999999999999a"` | The stored binary64 approximation to 0.1, exactly 3602879701896397/36028797018963968. |
+
+A bit pattern has 16 hexadecimal digits, most significant first, including leading zeros. Both signed zeros denote real zero. Endpoints must be finite and ordered. A bare TOML floating-point literal is rejected. For higher-precision endpoints, export their exact rational values. For an interval, write `[lo, hi]`. A single endpoint denotes a point interval. In a dense matrix, `values` is an array of rows. A scalar answer uses `format = "interval"` even when the input is a matrix. For example, the numbered eigenvalue input supplies a matrix `A`, an optional mass matrix `B`, a one-based `index`, and an interval `result`. [Product claim](../examples/product.toml) · [Indexed eigenvalue claim](../examples/indexed-eigen.toml)
+
+For MATLAB/INTLAB, the writer obtains the infimum and supremum of each real `intval` and serializes them with `num2hex`. For C++/kv, the writer reads the `lower()` and `upper()` values of `kv::interval<double>`. The helpers cover dense matrices and individual boxes. For large sparse or structured data, emit its TOML layout directly to retain compression. A proof concerns exactly the data encoded by the producer. [MATLAB/Octave writer](../interop/intlab/int2lean_write_value.m) · [C++ writer](../interop/kv/int2lean.hpp) · [MATLAB binary64 representation](https://www.mathworks.com/help/matlab/ref/num2hex.html)
+
 Run `julia --project=. bin/int2lean.jl operations` for the registry. Use `A`, optionally `B`, and `result` for positional numeric operands. `format="vector"` takes `values`, `"interval"` takes `value`, `"boolean"` takes a Boolean `value`, `"complex"` takes `real` and `imag`, and `"empty"` represents an empty intersection. All matrix layouts in the README are accepted. For functions of named variables, supply `formula` and a `domain` table with parallel `variables` and `bounds` arrays. A Jacobian takes a list of `formulas`. Root certificates take a formula and the bracket in `result`. Integration takes its domain in `A`. The operation-specific options include `index`, `p` (1, 2, or the string `"Inf"`), `power`, `depth`, `method`, `variable`, `wrt`, `partitions`, `direction`, `normA`, and `normInv`.
 
 [Norm claim](../examples/norm.toml) · [Derivative claim](../examples/derivative.toml) · [Julia examples](../examples/basics.jl)
@@ -106,4 +118,4 @@ Run `julia --project=. bin/int2lean.jl operations` for the registry. Use `A`, op
 
 The kv and INTLAB manuals cover specialist packages in addition to elementary interval analysis. Int2Lean accepts finite closed real boxes, rectangular complex scalar boxes and nonempty real matrices. Infinite bounds, NaI/decorations, interval unions as arithmetic inputs, complex interval matrix arithmetic, arbitrary eigenpair isolation, general nonlinear systems, ODE integration, and global optimization are outside this release. A valid enclosure can still be too tight for an available sufficient checker. In that case the certificate fails and the caller's result stays visible for inspection.
 
-[kv interval arithmetic](https://verifiedby.me/kv/interval/index.html) · [INTLAB toolbox](https://www.tuhh.de/ti3/rump/intlab/) · [Pinned LeanCert source](https://github.com/alerad/leancert/tree/621a43d7cf21f87872392a01e874f2f1dbddc926)
+[IntervalArithmetic.jl manual](https://juliaintervals.github.io/IntervalArithmetic.jl/stable/) · [kv interval arithmetic](https://verifiedby.me/kv/interval/index-e.html) · [INTLAB toolbox](https://www.tuhh.de/ti3/rump/intlab/) · [Pinned LeanCert source](https://github.com/alerad/leancert/tree/621a43d7cf21f87872392a01e874f2f1dbddc926)

@@ -39,7 +39,14 @@ end
 
 function literal_endpoint(x)
     x isa Integer && return Q(x)
-    x isa AbstractString || throw(ArgumentError("use an integer or a quoted rational endpoint"))
+    x isa AbstractString || throw(ArgumentError("use an integer, quoted rational, or quoted f64 bit pattern"))
+    if startswith(x,"f64:")
+        occursin(r"\Af64:[0-9a-fA-F]{16}\z",x) ||
+            throw(ArgumentError("expected 16 hexadecimal digits after f64:"))
+        value=reinterpret(Float64,parse(UInt64,x[5:end];base=16))
+        isfinite(value) || throw(ArgumentError("expected a finite binary64 endpoint"))
+        return Q(value)
+    end
     t=split(x,'/';keepempty=true)
     1<=length(t)<=2 && all(s->occursin(r"\A[+-]?[0-9]+\z",s),t) ||
         throw(ArgumentError("invalid rational literal $x"))
@@ -109,10 +116,12 @@ function read_domain(d)
     NamedTuple{vars}(Tuple(vals))
 end
 
-"""Read a data-only TOML claim. Numeric endpoints are integers or quoted rationals;
-formula strings pass through the same restricted expression translator as quoted Julia syntax."""
-function read_claim(path::AbstractString)
-    d=TOML.parsefile(path)
+"""Read a data-only TOML claim from a file or stream. Endpoints support integers,
+quoted rationals, and exact binary64 bit patterns such as `"f64:3fb999999999999a"`."""
+read_claim(path::AbstractString)=formalize_claim(TOML.parsefile(path))
+read_claim(io::IO)=formalize_claim(TOML.parse(io))
+
+function formalize_claim(d)
     op=Symbol(d["operation"]); op in operations() || throw(ArgumentError("unknown operation $op"))
     result=read_value(d["result"])
     opts=Dict{Symbol,Any}(:name=>get(d,"name",string(op)))

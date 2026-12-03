@@ -1,19 +1,21 @@
 # Int2Lean.jl
 
-**Turn a verified-numerics result from Julia into a theorem that Lean can check and other Mathlib proofs can use.** Supply the input intervals, the operation and the result computed by your numerical library. Int2Lean serializes the exact endpoints and prepares evidence for that particular claim. Matrix enclosures quantify over every member of the indicated input family. Ranked spectral claims quantify over its symmetric members.
+**Turn results from verified computation libraries such as INTLAB, kv, and IntervalArithmetic.jl into theorems that Lean can check and other Mathlib proofs can use.**
+
+The default workflow uses IntervalArithmetic.jl. Pass its interval objects directly to Int2Lean. If you compute in MATLAB with INTLAB, in C++ with kv, or in another language, supply the same inputs, operation and proposed result in a TOML file or stream. Int2Lean prepares the proof in Julia. Lean independently checks the claim for the exact submitted endpoints. Matrix enclosures quantify over every member of the input family, and ranked spectral claims cover its symmetric members.
 
 Version 0.4 covers numbered eigenvalues of symmetric definite pencils, real and complex scalar arithmetic, interval geometry, vector and matrix norms, determinants, solves and spectra. It also certifies polynomial ranges, derivatives, Jacobians, definite integrals and isolated scalar roots. The [operation guide](docs/operations.md) lists the Julia signatures, supported domains, TOML schema and verification limits. The [runnable Julia examples](examples/basics.jl) combine twelve certificates in one replay.
 
-**Presentation.** A 14-slide introduction follows an external interval product through Julia precomputation and Lean verification, then explains packed products, ranked eigenvalues and measured replay costs. [Download the slides (PDF)](docs/slides/int2lean.pdf) · [Beamer source](docs/slides/int2lean.tex). To rebuild the PDF, run `pdflatex int2lean.tex` twice from `docs/slides`.
+**Presentation.** The slides follow a product from IntervalArithmetic.jl, INTLAB, or kv through proof generation in Julia and verification in Lean. They also explain packed products, ranked eigenvalues and measured replay costs. [Download the slides (PDF)](docs/slides/int2lean.pdf) · [Beamer source](docs/slides/int2lean.tex). To rebuild the PDF, run `pdflatex int2lean.tex` twice from `docs/slides`.
 
 For example, if the first matrix is a row with entries in `[1,2]` and `[-1,1]` and the second is the column `[2,3]`, the following certifies that their product lies in `[-1,7]`.
 
 ```julia
-using Int2Lean
+using IntervalArithmetic, Int2Lean
 
-a = [(1,2) (-1,1)]
-b = reshape([2,3], 2, 1)
-answer = fill((-1,7), 1, 1)           # supplied by the caller
+a = [bareinterval(1, 2) bareinterval(-1, 1)]
+b = reshape([bareinterval(2), bareinterval(3)], 2, 1)
+answer = fill(a[1]*b[1] + a[2]*b[2], 1, 1)   # computed by IntervalArithmetic.jl
 p = product_proof(a, b, answer; name="ExternalProduct")
 
 verify(p)                              # returns true after successful kernel replay
@@ -44,6 +46,28 @@ julia --project=. bin/int2lean.jl check examples/product.toml
 ```
 
 The initial dependency download and common-lemma build are one-time costs. Replay of an emitted module uses Lake and the pinned Lean project. It can run on a machine without Julia once those Lean dependencies are available.
+
+## Use results from another language
+
+Both examples below compute the product above in the source library and export its input and result intervals. For this example, the native Julia API and the TOML reader produce byte-for-byte identical Lean modules.
+
+**MATLAB with INTLAB.** From the repository root in an initialized INTLAB session, run the following. The same example works in GNU Octave with its interval package loaded (`pkg load interval`).
+
+```matlab
+addpath('interop/intlab', 'examples')
+intlab_product('product.toml')
+```
+
+Then run `julia --project=. bin/int2lean.jl check product.toml Product.lean`. To export your own matrices, write the claim header and call `int2lean_write_value(fid, A)` under the corresponding table. Use `int2lean_write_value(fid, bracket, 'interval')` for a scalar bound such as an eigenvalue enclosure. [Example](examples/intlab_product.m) · [MATLAB writer](interop/intlab/int2lean_write_value.m)
+
+**C++ with kv.** With Boost headers installed, set `KV_ROOT` to the directory containing `kv/interval.hpp`. Build the example and pipe its output directly into the verifier.
+
+```sh
+c++ -std=c++17 -O1 -frounding-math -ffp-contract=off -I"$KV_ROOT" examples/kv_product.cpp -o kv_product
+./kv_product | julia --project=. bin/int2lean.jl check - Product.lean
+```
+
+The C++ writer reads entries through a row/column callback, so it works with different matrix containers. Both writers preserve finite binary64 endpoints bit for bit. For any other language, export the operation and supported data layouts using exact rational strings or binary64 bit patterns. [C++ example](examples/kv_product.cpp) · [C++ writer](interop/kv/int2lean.hpp) · [TOML format](docs/operations.md#toml-and-dispatch)
 
 ## Certify an eigenvalue by number
 
@@ -95,7 +119,7 @@ Addition, subtraction, and multiplication treat distinct input occurrences indep
 
 ## Large matrices
 
-Pass the numerical library's native `SparseMatrixCSC` or `Diagonal` when available. A few constructors also express large dense families exactly.
+In Julia, pass a native `SparseMatrixCSC` or `Diagonal` when available. External producers can preserve the same structure through TOML layouts such as `sparse`, `diagonal`, or `symmetric_tridiagonal`. A few constructors also express large dense families exactly.
 
 | Representation | Example | Interpretation |
 |---|---|---|
@@ -201,7 +225,7 @@ The [complete 10,000-dimensional example](examples/scalable.jl) defines the divi
 - `formalize(op,A[,B];result,name,certificate,backend)` builds a `Formalization`. Its fields are `operation`, `result`, and `source`. A result matrix supports normal Julia indexing, including when it is stored as a compressed view.
 - `backend=:auto` selects a checker by operation, storage, and size. `:quad` selects the structured routes, `:palette` selects entrywise addition or subtraction, and `:dense` selects the original explicit dense checker. Use `backend=:radix` to require the exact packed point-product checker. The dense checker can accept external term-by-term witnesses. A scalar global spectral interval and a `ResidualCertificate` use structured verification.
 - `proof_info(p)` reports the checker, output shape, source bytes, and number of private theorem declarations. `write_lean(path,p)` emits a module. `verify(p; lake="lake",project=...)` runs the pinned kernel check. Pass a vector of proofs to either function to share one module and one Lean startup. Batch entries have separate namespaces.
-- `read_claim(path)` reads a TOML claim, including scalar, vector, matrix, expression, and calculus claims. All supported operation IDs can be listed with `operations()` or the CLI. Supported matrix formats are `dense`, `sparse`, `diagonal`, `uniform`, `tiled`, and `background`. Spectral results use `ranges` or a single `interval`. Write rational endpoints as quoted strings such as `"-1/16"`; integers can be bare.
+- `read_claim(path)` or `read_claim(io)` reads a TOML claim, including scalar, vector, matrix, expression, and calculus claims. All supported operation IDs can be listed with `operations()` or the CLI. Supported matrix formats are `dense`, `sparse`, `diagonal`, `symmetric_tridiagonal`, `uniform`, `tiled`, and `background`. Spectral results use `ranges` or a single `interval`. Endpoints accept integers, quoted rationals such as `"-1/16"`, and tagged binary64 bit patterns.
 - The explicit dense product accepts a term witness array of shape `(m,p,n)`. The dense right quotient accepts a named tuple with fields `R,X,C,ct,ar,at,xc,xt,e,w,d,r` for the preconditioner, center, three intermediate products with their terms, the residual, the absolute majorant, the positive margin, and row radii. The 2×2 isolation checker accepts four five-interval determinant witnesses at the supplied endpoints.
 
 ```sh
@@ -217,6 +241,7 @@ julia --project=. bin/int2lean.jl check examples/quotient.toml Quotient.lean
 
 | Location | Responsibility |
 |---|---|
+| `interop/intlab/`, `interop/kv/` | MATLAB/Octave and C++ writers for exact interval data |
 | `src/dispatch.jl`, `src/interface.jl` | Julia dispatch, external data adapters, and TOML claims |
 | `src/quadtree.jl`, `src/palette.jl` | Interned block representations, common subproofs, sparse selectors |
 | `src/reductions.jl`, `src/operator_norm.jl`, `src/determinant.jl`, `src/positivity.jl` | Operation-specific witness construction |

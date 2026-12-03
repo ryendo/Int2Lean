@@ -8,7 +8,16 @@ Version 0.4 covers numbered eigenvalues of symmetric definite pencils, real and 
 
 **Presentation.** The slides follow a product from IntervalArithmetic.jl, INTLAB, or kv through proof generation in Julia and verification in Lean. They also explain packed products, ranked eigenvalues and measured replay costs. [Download the slides (PDF)](docs/slides/int2lean.pdf) · [Beamer source](docs/slides/int2lean.tex). To rebuild the PDF, run `pdflatex int2lean.tex` twice from `docs/slides`.
 
-For example, if the first matrix is a row with entries in `[1,2]` and `[-1,1]` and the second is the column `[2,3]`, the following certifies that their product lies in `[-1,7]`.
+## Verify an interval matrix product
+
+Take a row $A$ with two uncertain real entries and a fixed column $B$. Their product has one entry, $2x+3y$. The external library proposes the enclosure $[-1,7]$. The theorem quantifies over both input intervals.
+
+```math
+\begin{gathered}
+A(x,y)=\begin{pmatrix}x & y\end{pmatrix},\qquad B=\begin{pmatrix}2\\3\end{pmatrix},\\[4pt]
+\forall x\in[1,2],\ \forall y\in[-1,1],\quad -1\le 2x+3y\le 7\,.
+\end{gathered}
+```
 
 ```julia
 using IntervalArithmetic, Int2Lean
@@ -22,15 +31,47 @@ verify(p)                              # returns true after successful kernel re
 write_lean("ExternalProduct.lean", p)
 ```
 
-The resulting declaration can be imported and used by name in another proof.
+Julia supplies two term bounds, $2x\in[2,4]$ and $3y\in[-3,3]$. Lean checks them against the input boxes and checks that the interval $[2+(-3),\,4+3]$ fits the submitted output. The following excerpt comes directly from the generated module.
 
 ```lean
+def termBounds : Terms 1 2 1 :=
+  ![![![⟨2, 4⟩, ⟨(-3), 3⟩]]]
+def output : Boxes 1 1 :=
+  ![![⟨(-1), 7⟩]]
 theorem result (A : Family inputA) (B : Family inputB) :
     Encloses output (A.val * B.val) :=
   enclosed_mul termBounds (by decide +kernel) A B
+#int2lean_check result
+#print axioms result
 ```
 
-Here `Family inputA` is the type of real matrices lying in the specified entry intervals. The theorem's full name in this example is `Int2Lean.Generated.Case_ExternalProduct.result`. The [TOML input](examples/product.toml) encodes this same example. A [second generated product proof](examples/mul.lean) shows the concrete rational term witnesses.
+A value of `Family inputA` is a real matrix together with a proof that each entry belongs to its specified interval. `Encloses` means entrywise membership. The lemma `enclosed_mul` turns the finite endpoint checks discharged by `by decide +kernel` into a theorem about every such matrix product. [Product lemma and endpoint obligations](Int2Lean/Matrix.lean)
+
+The shipped TOML input generates the same module. Run this command from the repository root. On success it saves the module, prints the theorem’s axiom dependencies, and exits with status 0. [Installation](#install-and-run)
+
+```console
+$ julia --project=. bin/int2lean.jl check examples/product.toml ExternalProduct.lean
+'Int2Lean.Generated.Case_ExternalProduct.result' depends on axioms: [propext, Classical.choice, Quot.sound]
+```
+
+`#int2lean_check` checks the theorem's transitive axiom dependencies against the three listed foundations. The enclosure itself is established by the typechecked proof above. [Input claim](examples/product.toml) · [Axiom audit](Int2Lean/Audit.lean)
+
+<details>
+<summary>What happens if the proposed upper bound is 6?</summary>
+
+The admissible row $(x,y)=(2,1)$ gives $2x+3y=7$. Change only the submitted endpoint and repeat the check. This transcript shows the exit status and the failed obligation from Lean's diagnostic.
+
+```console
+$ sed 's/-1, 7/-1, 6/' examples/product.toml | julia --project=. bin/int2lean.jl check - > bad-product.log 2>&1
+$ echo $?
+1
+$ grep -m1 '^  DotOK' bad-product.log
+  DotOK inputA inputB output termBounds
+```
+
+For this input, `DotOK` requires the upper endpoints of the term bounds to sum to at most the submitted upper endpoint. That would require $4+3\le 6$.
+
+</details>
 
 ## Install and run
 
@@ -84,32 +125,110 @@ verify(proof)
 write_lean("MiddlePencilRoot.lean", proof)
 ```
 
-For this example, `concrete_result` has no matrix arguments. It proves that the specified `B` is positive definite and that the second eigenvalue of `A x = λ B x` belongs to **[3.308373, 3.308374]**. For interval input, `result` gives the enclosure simultaneously for every admissible symmetric realization of each input. Lean also checks that the families have members.
+For this pencil $Av=\lambda Bv$, write $\lambda_1\le\lambda_2\le\lambda_3$ for the roots of $\det(A-tB)$, ordered with multiplicity. The certificate proves both positive definiteness of the mass matrix and the bound on the specified root.
 
-The rank is fixed by a nondecreasing list of all roots of the characteristic determinant. In the generated theorem the Julia index `2` becomes `1 : Fin 3`. Closed endpoints allow `[2,2]` to certify both the first and second eigenvalues of `Diagonal([4,2,2])`. The same interval fails for the third index. See the [operation guide](docs/operations.md#numbered-eigenvalues), [Julia example](examples/indexed_eigen.jl) and [TOML pencil](examples/indexed-eigen.toml).
+```math
+B\succ 0,\qquad
+\frac{3308373}{10^6}\le\lambda_2\le\frac{3308374}{10^6}\,.
+```
+
+**How Lean verifies the index.** Let $\ell$ and $u$ be these rational endpoints, and let $\nu_-(H)$ count the strictly negative eigenvalues of a symmetric matrix $H$. Julia supplies rational factors for two shifted matrices. Lean checks the factors and proves
+
+```math
+\nu_-(A-\ell B)\le 1,\qquad \nu_-(uB-A)\le 1\,.
+```
+
+Since $B\succ0$, the first count bounds how many generalized eigenvalues lie below $\ell$, and the second bounds how many lie above $u$. Among three eigenvalues, these counts put the second one in $[\ell,u]$. An eigenvalue equal to an endpoint is allowed. [Inertia lemma and definition of rank](Int2Lean/IndexedSpectrum.lean)
+
+`result` applies to every symmetric member of the serialized families. Here all boxes are points, so `concrete_result` specializes the proof to the two named matrices without taking any hypotheses. Julia's index 2 appears as index 1 in Lean's zero-based `Fin 3`. The generated box stores the upper endpoint in lowest terms as $1654187/500000$. The excerpt preserves the generated terms with line breaks added for readability.
+
+```lean
+theorem result (A : SymmetricFamily inputA) (B : SymmetricFamily inputB) :
+    B.val.PosDef ∧ RankedEigenvalue A.val B.val (⟨1,by decide⟩ : Fin 3) output :=
+  ⟨mass_pos B,ranked_of_inertia A.property.2 (mass_pos B)
+    (⟨1,by decide⟩ : Fin 3) output (countLower A B) (countUpper A B)⟩
+theorem concrete_result :
+    (representative inputB).PosDef ∧
+    RankedEigenvalue (representative inputA) (representative inputB)
+      (⟨1,by decide⟩ : Fin 3) output :=
+  result (checkedMember inputA (by decide +kernel))
+    (checkedMember inputB (by decide +kernel))
+```
+
+```console
+$ julia --project=. bin/int2lean.jl check examples/indexed-eigen.toml MiddlePencilRoot.lean
+'Int2Lean.Generated.Case_MiddlePencilRoot.result' depends on axioms: [propext, Classical.choice, Quot.sound]
+```
+
+The module audits both declarations and prints the dependency list for `result`. For repeated roots, the interval $[2,2]$ can certify either of the first two eigenvalues of $\operatorname{diag}(4,2,2)$. The third is 4. [TOML pencil](examples/indexed-eigen.toml) · [Julia examples](examples/indexed_eigen.jl) · [Operation guide](docs/operations.md#numbered-eigenvalues)
 
 ## Norms and Mathlib interoperability
+
+For $D=\operatorname{diag}(3,4)$ the two calls certify different exact values. The Frobenius norm is the square root of the sum of squared entries. The induced $2$-norm measures the greatest Euclidean stretch.
+
+```math
+\lVert D\rVert_{\mathrm F}=\sqrt{3^2+4^2}=5,\qquad
+\lVert D\rVert_{2\to2}=\sup_{\lVert v\rVert_2=1}\lVert Dv\rVert_2=4\,.
+```
 
 ```julia
 using Int2Lean, LinearAlgebra
 A = Diagonal([3,4])
 F = norm_proof(A, 5; p=2, name="Frobenius")
 S = opnorm_proof(A, 4; p=2, name="Spectral")
-verify([F,S])
+println(verify([F,S]))
 ```
 
-The first certificate uses the Frobenius norm, √(3²+4²). The second uses the largest singular value, 4. Both export Mathlib norm statements. In Lean, `open scoped Matrix.Norms.Frobenius` or `open scoped Matrix.Norms.L2Operator` selects the interpretation of `‖A‖`. The induced infinity norm uses `Matrix.Norms.Operator`. The induced 1-norm uses the same norm on the transpose. Flattened entrywise norms use Mathlib's elementwise norm or its finite-dimensional ℓ¹ space.
+The supplied point bounds become $[5,5]$ and $[4,4]$, so membership in each interval proves equality. The batched Julia call prints the following.
+
+```text
+'Int2Lean.Batch1.Case_Frobenius.result' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Int2Lean.Batch2.Case_Spectral.result' depends on axioms: [propext, Classical.choice, Quot.sound]
+true
+```
+
+<details>
+<summary>Generated Mathlib norm statements and their proofs</summary>
+
+The Frobenius proof uses the checked sum of squares, 25, and then bounds its square root.
+
+```lean
+open scoped Matrix.Norms.Frobenius
+theorem result (A : Family inputA) : output.Holds (‖A.val‖) := by
+  rw [← frobenius_eq_norm]
+  have ht := h8 A.val A.property
+  exact Box.root (a:=⟨25, 25⟩) ht (by decide +kernel)
+```
+
+The second proof selects Mathlib's operator norm. Its `enclosed` lemma checks a band bound and uses the diagonal entry 4 for the lower bound.
+
+```lean
+open scoped Matrix.Norms.L2Operator
+theorem result (A : Family inputA) : output.Holds ‖A.val‖ :=
+  enclosed bands output 1 1 (by decide +kernel) A
+```
+
+</details>
+
+The induced infinity norm uses `Matrix.Norms.Operator`. The induced 1-norm uses the same norm on the transpose. Flattened entrywise norms use Mathlib's elementwise norm or its finite-dimensional ℓ¹ space.
 
 Matrix entries live in `Matrix (Fin m) (Fin n) ℝ`. Membership in a `Box` is definitionally membership in Mathlib's `Set.Icc`. Theorems expose `Matrix.det`, `Matrix.trace`, `Matrix.PosDef`, `Matrix.PosSemidef`, `Polynomial.eval`, `Module.End.HasEigenvalue`, Mathlib's matrix inverse, and its derivative and integral. A separate [Lean client](examples/MathlibClient.lean) imports generated modules and proves inequalities in Mathlib notation. Run `julia --project=. examples/mathlib.jl` to compile both sides of this example. [Mathlib matrix norms](https://github.com/leanprover-community/mathlib4/blob/0df444a360eaa60ab8c11dca51a86af692955474/Mathlib/Analysis/Matrix/Normed.lean) · [Mathlib Euclidean operator norm](https://github.com/leanprover-community/mathlib4/blob/0df444a360eaa60ab8c11dca51a86af692955474/Mathlib/Analysis/CStarAlgebra/Matrix.lean)
 
 ## Matrix arithmetic and spectral guarantees
+
+For an interval matrix $P$, write $\mathcal{F}(P)$ for the set of real matrices with one entry in each prescribed interval. For example, `product_proof(P,Q,S)` proves
+
+```math
+\forall X\in\mathcal{F}(P),\quad \forall Y\in\mathcal{F}(Q),\quad
+XY\in\mathcal{F}(S)\,.
+```
 
 | Julia call | Supplied answer | Theorem |
 |---|---|---|
 | `sum_proof(A, B, C)` | Matrix of intervals | Every entry of the sum lies in `C`. |
 | `difference_proof(A, B, C)` | Matrix of intervals | Every entry of the difference lies in `C`. |
 | `product_proof(A, B, C)` | Rectangular matrix of intervals | The ordinary matrix product lies in `C`. |
-| `quotient_proof(A, B, C)` | Matrix of intervals | Every admissible divisor has nonzero determinant and the right quotient **A B⁻¹** lies in `C`. |
+| `quotient_proof(A, B, C)` | Matrix of intervals | Every admissible divisor has nonzero determinant and the right quotient $AB^{-1}$ lies in `C`. |
 | `eigen_proof(A, ranges)` | One interval per row | Every real eigenvalue lies in the union of the supplied intervals, using row-wise Gershgorin bounds. |
 | `eigen_proof(A, Bounds(lo,hi))` | One global interval | Every real eigenvalue lies in that interval, using bounds on diagonal and off-diagonal entries. |
 | `eigen_proof(A, ComplexBox(re,im))` | Global complex rectangle | Every complex eigenvalue of every admissible real matrix lies in the rectangle. |
@@ -208,7 +327,14 @@ The theorem concerns the exact data serialized into the Lean module. The externa
 
 ### Supplying a residual certificate
 
-For a proposed enclosure of A B⁻¹, supply a point right preconditioner R, a point center X, and a rational error radius r. The checker proves an upper bound q on the column 1-norm of I−BR with q < 1. It checks that each entry of AR−XBR has absolute value at most r(1−q), and that X plus the entrywise error interval fits the submitted output. These inequalities prove both regularity and the quotient bound.
+For a proposed enclosure of $AB^{-1}$, supply a point right preconditioner $R$, a point center $X$, and a rational error radius $r$. For every admissible choice of $A$ and $B$, Lean checks a contraction in the induced column $1$-norm and a bound on each residual entry.
+
+```math
+\lVert I-BR\rVert_1\le q<1,\qquad
+\forall i,j,\quad \bigl|(AR-XBR)_{ij}\bigr|\le r(1-q)\,.
+```
+
+These inequalities give $\det B\ne 0$ and $\lvert(AB^{-1}-X)_{ij}\rvert\le r$ for every entry. A final containment check places each $[X_{ij}-r,X_{ij}+r]$ inside the submitted output interval. [Residual lemma](Int2Lean/Residual.lean)
 
 ```julia
 using LinearAlgebra

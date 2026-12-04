@@ -80,8 +80,8 @@ The Julia package and Lean modules are now named `Intval2Lean`. To migrate, upda
 Use Julia 1.10 or newer within the 1.x series and an installation of [Elan](https://github.com/leanprover/elan) that puts `lake` on your path. The tested environment uses Julia **1.10.14** and Lean **4.33.1**. The repository pins the Julia dependencies, Lean toolchain, Mathlib revision, and LeanCert revision. Clone the private repository using a GitHub account with access.
 
 ```sh
-gh repo clone ryendo/Int2Lean intval2lean
-cd intval2lean
+gh repo clone ryendo/Intval2Lean
+cd Intval2Lean
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
 lake exe cache get
 lake build

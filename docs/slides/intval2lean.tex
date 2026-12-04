@@ -27,7 +27,7 @@
 \newcommand{\lead}[1]{{\large #1}\par}
 \newcommand{\tagline}[1]{{\color{Teal}\bfseries #1}\par\vspace{1mm}}
 \newcommand{\smallnote}[1]{\par{\small\color{Slate}#1}\par}
-\newcommand{\codelink}[2]{\href{https://github.com/ryendo/Int2Lean/blob/d3d98b65826312e4f55212beb8064f723808bdec/#1}{\textsf{\underline{#2}}}}
+\newcommand{\codelink}[2]{\href{https://github.com/ryendo/Intval2Lean/blob/71746602e14fb258e53972c70ed8f9fbc13f4f7e/#1}{\textsf{\underline{#2}}}}
 \newcommand{\src}[2]{\vspace{2mm}\par{\scriptsize\color{Slate}Source\enspace\codelink{#1}{#2}}\par}
 \newcommand{\key}[1]{{\color{Teal}\bfseries #1}}
 \newcommand{\negidx}{\nu_{-}}
@@ -189,7 +189,7 @@ For every output position, adding the same inequalities over~$k$ gives
 \end{columns}
 \vspace{2mm}
 The entries can vary independently. Julia stores the repeated boxes and dimensions once. Lean applies the block lemma with those dimensions and checks containment in the submitted output.
-\src{Int2Lean/Quad.lean}{Block certificates in Lean}
+\src{Intval2Lean/Quad.lean}{Block certificates in Lean}
 \end{frame}
 
 % 8
@@ -205,7 +205,7 @@ For $b=25$, Lean checks the packed rows of~$B$ are $76$ and $-46$, and checks th
  2(76)-(-46)=198=(-2)+25\cdot8\,.
 \end{equation*}
 \smallnote{Each integer error digit in $AB-C$ has magnitude at most $2\cdot2\cdot4+8=24<25$. A zero packed error forces its first digit to vanish modulo~25. Dividing by~25 repeats the argument for every digit.}
-\src{Int2Lean/RadixProduct.lean}{Signed-digit uniqueness and the exact product theorem}
+\src{Intval2Lean/RadixProduct.lean}{Signed-digit uniqueness and the exact product theorem}
 \end{frame}
 
 % 9
@@ -245,7 +245,7 @@ For $B\succ0$, write $\negidx(H)$ for the number of strictly negative eigenvalue
  \negidx(A-\ell B)\le k-1,\qquad \negidx(uB-A)\le n-k\,.
 \end{equation*}
 Julia prepares signed factors for the shifted matrices on the dense path. Lean checks inverse identities, residual bounds and pivot signs. Mathlib's spectral theorem connects the two counts to the ordered roots of $\det(A-tB)$.
-\src{Int2Lean/IndexedSpectrum.lean}{The ranked eigenvalue theorem}
+\src{Intval2Lean/IndexedSpectrum.lean}{The ranked eigenvalue theorem}
 \end{frame}
 
 % 11
@@ -321,7 +321,7 @@ lake env lean -DwarningAsError=true Eigen.lean
 \vspace{2mm}
 \codelink{examples/indexed_eigen.jl}{Julia examples}\qquad
 \codelink{examples/MathlibClient.lean}{Mathlib client}\qquad
-\href{https://github.com/ryendo/Int2Lean/blob/main/docs/operations.md}{\underline{Operation guide and TOML format}}
+\href{https://github.com/ryendo/Intval2Lean/blob/main/docs/operations.md}{\underline{Operation guide and TOML format}}
 \end{frame}
 
 \end{document}

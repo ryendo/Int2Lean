@@ -276,7 +276,7 @@ function inclusion!(b,x,s)
 end
 
 function quad_preamble(io,b,name,mod="Quad"; extra="")
-    println(io,"import Int2Lean.$mod\n\nnamespace Int2Lean.Generated.Case_$name\nopen Int2Lean.Quad\n")
+    println(io,"import Intval2Lean.$mod\n\nnamespace Intval2Lean.Generated.Case_$name\nopen Intval2Lean.Quad\n")
     for (i,t) in enumerate(b.nodes)
         value=t.value===nothing ? "join "*join(node.(t.children)," ") : "fill "*lit(t.value)
         println(io,"private def b$i : Boxes $(t.m) $(t.n) := $value")
@@ -308,6 +308,6 @@ function quad_formalize(op,A,B,S,name)
     println(io,"def inputA := b$x\ndef inputB := b$y\ndef output := b$s")
     println(io,"theorem inputA_valid : Valid inputA := $va\ntheorem inputB_valid : Valid inputB := $vb")
     println(io,"theorem result (A : Family inputA) (B : Family inputB) : Encloses output (A.val $sign B.val) :=\n  $body")
-    println(io,"#int2lean_check result\n#print axioms result\nend Int2Lean.Generated.Case_$name")
+    println(io,"#intval2lean_check result\n#print axioms result\nend Intval2Lean.Generated.Case_$name")
     Formalization(op,QuadMatrix(b.nodes,s),String(take!(io)))
 end

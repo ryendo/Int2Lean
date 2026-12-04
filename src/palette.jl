@@ -77,7 +77,7 @@ function palette_formalize(op,A,B,S,name)
     end
     sign=op===:add ? "+" : "-"
     io=IOBuffer()
-    println(io,"import Int2Lean.Palette\n\nnamespace Int2Lean.Generated.Case_$name\nopen Palette")
+    println(io,"import Intval2Lean.Palette\n\nnamespace Intval2Lean.Generated.Case_$name\nopen Palette")
     for (id,(a,b,s)) in enumerate(types)
         println(io,"private def r$id : Rule (·$sign·) := $(op)Rule $(lit(a)) $(lit(b)) $(lit(s)) (by decide +kernel)")
     end
@@ -102,6 +102,6 @@ function palette_formalize(op,A,B,S,name)
     println(io,"theorem inputB_valid : Valid (rhs choose) := @validRight $m $n (·$sign·) choose")
     println(io,"theorem result (A : Family (lhs choose)) (B : Family (rhs choose)) :")
     println(io,"    Encloses (answer choose) (A.val $sign B.val) := @Palette.enclosed_$op $m $n choose A B")
-    println(io,"#int2lean_check result\n#print axioms result\nend Int2Lean.Generated.Case_$name")
+    println(io,"#intval2lean_check result\n#print axioms result\nend Intval2Lean.Generated.Case_$name")
     Formalization(op,PaletteResult((m,n),last.(types),positions,ids,dense),String(take!(io)))
 end

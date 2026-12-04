@@ -1,4 +1,4 @@
-using Int2Lean
+using Intval2Lean
 using LinearAlgebra
 using SparseArrays
 using Printf

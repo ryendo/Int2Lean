@@ -17,7 +17,7 @@ function complex_proof(op::Symbol,x,others...;result,name="complex")
     length(others)==Int(binary) || throw(ArgumentError("wrong complex operation arity"))
     a=complexbox(x); scalar=op in (:abs,:abs2); s=scalar ? asbounds(result) : complexbox(result)
     io=IOBuffer()
-    println(io,"import Int2Lean.Complex\n\nnamespace Int2Lean.Generated.Case_$name\ndef inputA : Rectangle := $(lit(a))")
+    println(io,"import Intval2Lean.Complex\n\nnamespace Intval2Lean.Generated.Case_$name\ndef inputA : Rectangle := $(lit(a))")
     if binary
         b=complexbox(only(others));println(io,"def inputB : Rectangle := $(lit(b))")
     end

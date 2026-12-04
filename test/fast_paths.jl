@@ -5,7 +5,7 @@ using SparseArrays
     Z=X*Y
     p=product_proof(X,Y,Z)
     @test proof_info(p).checker=="RadixProduct"
-    @test p.result==Int2Lean.boxmatrix(Z)
+    @test p.result==Intval2Lean.boxmatrix(Z)
     # Repeated entries, holes on two offsets, a rectangular shape and implicit zeros.
     b=sparse_bounds(5,7,[(1,1,(-2,-1)),(3,3,(1,3)),(1,3,1),(4,6,-1)])
     band=opnorm_proof(b,(1,4))

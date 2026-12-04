@@ -8,7 +8,7 @@ function box_proof(op::Symbol,x,others...;result,name=string(op))
     op=get(BOX_ALIASES,op,op)
     checked_name(name)
     a=asbounds(x); io=IOBuffer()
-    println(io,"import Int2Lean.Geometry\n\nnamespace Int2Lean.Generated.Case_$name\ndef inputA : Box := $(lit(a))")
+    println(io,"import Intval2Lean.Geometry\n\nnamespace Intval2Lean.Generated.Case_$name\ndef inputA : Box := $(lit(a))")
     unary=haskey(BOX_MEASURES,op) || op===:bisect
     length(others)==Int(!unary) || throw(ArgumentError("incorrect number of interval arguments"))
     if !unary

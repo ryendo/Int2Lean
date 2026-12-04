@@ -1,4 +1,4 @@
-using Int2Lean, LinearAlgebra
+using Intval2Lean, LinearAlgebra
 
 # The caller supplies the index and both endpoints. Two eigenvalues equal 2.
 cluster = eigen_proof(Diagonal([4,2,2]), (2,2); index=2)

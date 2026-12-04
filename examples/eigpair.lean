@@ -1,6 +1,6 @@
-import Int2Lean.Spectrum
+import Intval2Lean.Spectrum
 
-namespace Int2Lean.Generated.Case_eigpair
+namespace Intval2Lean.Generated.Case_eigpair
 set_option autoImplicit false
 
 def inputA : Boxes 2 2 :=
@@ -21,6 +21,6 @@ def w4 : DetWitness :=
 theorem result (A : Family inputA) : TwoEigenvalues A.val lowerRoot upperRoot :=
   isolated_pair A w1 w2 w3 w4 (by decide +kernel) (by decide +kernel)
     (by decide +kernel) (by decide +kernel) (by decide +kernel)
-#int2lean_check result
+#intval2lean_check result
 #print axioms result
-end Int2Lean.Generated.Case_eigpair
+end Intval2Lean.Generated.Case_eigpair

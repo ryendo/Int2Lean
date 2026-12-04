@@ -1,4 +1,4 @@
-using Int2Lean
+using Intval2Lean
 using LinearAlgebra: Diagonal
 
 # Compile the generated module, then typecheck a separate Mathlib client against its exports.

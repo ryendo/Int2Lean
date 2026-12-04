@@ -18,7 +18,7 @@ function band_norm(A,s,name)
     caps=Dict(d=>maximum(e->magnitude(e[2]),entries) for (d,entries) in bands)
     sum(values(caps);init=zero(Q))<=s.hi || return nothing
     io=IOBuffer()
-    println(io,"import Int2Lean.BandNorm\n\nnamespace Int2Lean.Generated.Case_$name\nopen Int2Lean.BandNorm")
+    println(io,"import Intval2Lean.BandNorm\n\nnamespace Intval2Lean.Generated.Case_$name\nopen Intval2Lean.BandNorm")
     terms=String[]
     for (k,d) in enumerate(sort!(collect(keys(bands))))
         entries=bands[d]; cap=caps[d]; firstbox=first(entries)[2]

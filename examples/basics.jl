@@ -1,4 +1,4 @@
-using Int2Lean
+using Intval2Lean
 using LinearAlgebra: Diagonal
 using IntervalArithmetic: interval
 

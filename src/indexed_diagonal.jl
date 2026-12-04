@@ -9,12 +9,12 @@ function diagonal_indexed(A,k,s,B,name;edges=nothing)
     radius=2*cap
     mod=tri ? "IndexedTridiagonal" : "IndexedDiagonal"
     io=IOBuffer()
-    println(io,"import Int2Lean.$mod\n\nnamespace Int2Lean.Generated.Case_$name\nopen Int2Lean.Indexed Int2Lean.Indexed.Diag")
+    println(io,"import Intval2Lean.$mod\n\nnamespace Intval2Lean.Generated.Case_$name\nopen Intval2Lean.Indexed Intval2Lean.Indexed.Diag")
     def(io,"output","Box",lit(s))
     if tri
-        println(io,"open Int2Lean.Indexed.Tri")
+        println(io,"open Intval2Lean.Indexed.Tri")
         println(io,"private def cap : ℚ := $(rat(cap))")
-        ty="(Int2Lean.BandNorm.Cell cap)"
+        ty="(Intval2Lean.BandNorm.Cell cap)"
         cells=unique(asbounds.(edges))
         isempty(cells) && push!(cells,ZBOX)
         labels=Dict(c=>i for (i,c) in enumerate(cells))
@@ -49,7 +49,7 @@ function diagonal_indexed(A,k,s,B,name;edges=nothing)
         y,width,r,v=branch(mid+1,last)
         id=get!(nodes,(:join,x,y)) do
             id=length(nodes)+1
-            println(io,"private def p$id := Int2Lean.Indexed.Diag.join p$x p$y")
+            println(io,"private def p$id := Intval2Lean.Indexed.Diag.join p$x p$y")
             joinlemma=tri ? "join_count" : "count_join"
             println(io,"private theorem h$id : $(counttype(id)) $(l+r) $(u+v) := $joinlemma h$x h$y")
             id

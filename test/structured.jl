@@ -40,7 +40,7 @@ using LinearAlgebra: Diagonal
         path=joinpath(dir,"Coordinates.lean")
         write_lean(path,pa)
         open(path,"a") do io
-            println(io,"open Int2Lean.Generated.Case_SparsePalette")
+            println(io,"open Intval2Lean.Generated.Case_SparsePalette")
             println(io,"example : (inputA 0 2).lo = -1 ∧ (inputA 1 2).hi = 0 ∧ (output 1 0).hi = 1 := by decide +kernel")
         end
         @test success(Cmd(`lake env lean -DwarningAsError=true $path`;dir=dirname(@__DIR__)))
@@ -83,7 +83,7 @@ end
     mktempdir() do dir
         path=write_lean(joinpath(dir,"Slices.lean"),p)
         open(path,"a") do io
-            println(io,"open Int2Lean.Generated.Case_Moved")
+            println(io,"open Intval2Lean.Generated.Case_Moved")
             for i in (1,5,29,n)
                 j=target(i)
                 println(io,"example : (inputA $(i-1) $(j-1)).lo = -1 ∧ (inputA $(i-1) $(i-1)).lo = 2 := by decide +kernel")

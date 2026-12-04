@@ -54,7 +54,7 @@ function expression_header(io,name,mod,expr,inputs,depth)
     checked_name(name); depth isa Integer && depth>=0 || throw(ArgumentError("Taylor depth must be nonnegative"))
     vars=collect(keys(inputs)); domains=Tuple{Symbol,String}[]
     ast=expression_ast(expr,vars,domains)
-    println(io,"import Int2Lean.$mod\n\nnamespace Int2Lean.Generated.Case_$name\nopen LeanCert.Core LeanCert.Engine Int2Lean.Functions")
+    println(io,"import Intval2Lean.$mod\n\nnamespace Intval2Lean.Generated.Case_$name\nopen LeanCert.Core LeanCert.Engine Intval2Lean.Functions")
     println(io,"def formula : LeanCert.Core.Expr := $ast")
     intervals=asbounds.(collect(values(inputs)))
     entries=["⟨$(rat(b.lo)), $(rat(b.hi)), by decide +kernel⟩" for b in intervals]
@@ -93,9 +93,9 @@ function partials_proof(exprs,inputs,result,name,depth,gradient)
     checked_name(name)
     ps=[derivative_proof(e,inputs,result[i,j];wrt=key,name="Partial",depth) for (i,e) in enumerate(exprs), (j,key) in enumerate(keys(inputs))]
     io=IOBuffer()
-    println(io,"import Int2Lean.Calculus\n\nnamespace Int2Lean.Generated.Case_$name\nopen LeanCert.Core LeanCert.Engine")
+    println(io,"import Intval2Lean.Calculus\n\nnamespace Intval2Lean.Generated.Case_$name\nopen LeanCert.Core LeanCert.Engine")
     for (i,p) in enumerate(ps)
-        body=split(split(p.source,"namespace Int2Lean.Generated.Case_Partial\n";limit=2)[2],"#print axioms result";limit=2)[1]
+        body=split(split(p.source,"namespace Intval2Lean.Generated.Case_Partial\n";limit=2)[2],"#print axioms result";limit=2)[1]
         println(io,"namespace D$i\n",body,"end D$i")
     end
     m,n=size(ps)
@@ -127,7 +127,7 @@ function polynomial_proof(coefficients::AbstractVector,domain,result;name="polyn
     isempty(coefficients) && throw(ArgumentError("expected at least one polynomial coefficient"))
     checked_name(name); a=asbounds(domain); s=asbounds(result); c=asbounds.(collect(coefficients))
     io=IOBuffer()
-    println(io,"import Int2Lean.Elementary\nimport Mathlib.Algebra.Polynomial.Eval.Defs\n\nnamespace Int2Lean.Generated.Case_$name")
+    println(io,"import Intval2Lean.Elementary\nimport Mathlib.Algebra.Polynomial.Eval.Defs\n\nnamespace Intval2Lean.Generated.Case_$name")
     println(io,"def domain : Box := $(lit(a))\ndef coefficients : Fin $(length(c)) → Box := ",vec(lit.(c)))
     form="Polynomial.C (c $(length(c)-1))"
     for j in length(c)-1:-1:1

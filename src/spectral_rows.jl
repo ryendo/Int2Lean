@@ -63,7 +63,7 @@ function sparse_eigen(A,answer,name)
     table,ids=String[],Int[]
     seen=Dict{Tuple,Int}()
     io=IOBuffer()
-    println(io,"import Int2Lean.SparseSpectrum\n\nnamespace Int2Lean.Generated.Case_$name\nopen SparseSpectrum")
+    println(io,"import Intval2Lean.SparseSpectrum\n\nnamespace Intval2Lean.Generated.Case_$name\nopen SparseSpectrum")
     for spec in specs
         diag,off,out=spec
         id=get!(seen,reloc ? numeric(spec) : spec) do
@@ -105,6 +105,6 @@ function sparse_eigen(A,answer,name)
     println(io,"theorem inputA_valid : Valid inputA := valid rows")
     println(io,"theorem result (A : Family inputA) (x : ℝ) (hx : Module.End.HasEigenvalue A.val.toLin' x) :")
     println(io,"    ∃ i, (rows i).output.Holds x := @enclosed $n rows A x hx")
-    println(io,"#int2lean_check result\n#print axioms result\nend Int2Lean.Generated.Case_$name")
+    println(io,"#intval2lean_check result\n#print axioms result\nend Intval2Lean.Generated.Case_$name")
     Formalization(:eigen,intervals,String(take!(io)))
 end

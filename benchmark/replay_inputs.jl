@@ -1,4 +1,4 @@
-using Int2Lean, LinearAlgebra, SparseArrays
+using Intval2Lean, LinearAlgebra, SparseArrays
 
 # The same script can be run with --project pointing to either release.
 output_dir = only(ARGS)

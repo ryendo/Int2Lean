@@ -1,12 +1,12 @@
-# Int2Lean.jl
+# Intval2Lean.jl
 
 **Turn results from verified computation libraries such as INTLAB, kv, and IntervalArithmetic.jl into theorems that Lean can check and other Mathlib proofs can use.**
 
-The default workflow uses IntervalArithmetic.jl. Pass its interval objects directly to Int2Lean. If you compute in MATLAB with INTLAB, in C++ with kv, or in another language, supply the same inputs, operation and proposed result in a TOML file or stream. Int2Lean prepares the proof in Julia. Lean independently checks the claim for the exact submitted endpoints. Matrix enclosures quantify over every member of the input family, and ranked spectral claims cover its symmetric members.
+The default workflow uses IntervalArithmetic.jl. Pass its interval objects directly to Intval2Lean. If you compute in MATLAB with INTLAB, in C++ with kv, or in another language, supply the same inputs, operation and proposed result in a TOML file or stream. Intval2Lean prepares the proof in Julia. Lean independently checks the claim for the exact submitted endpoints. Matrix enclosures quantify over every member of the input family, and ranked spectral claims cover its symmetric members.
 
 Version 0.4 covers numbered eigenvalues of symmetric definite pencils, real and complex scalar arithmetic, interval geometry, vector and matrix norms, determinants, solves and spectra. It also certifies polynomial ranges, derivatives, Jacobians, definite integrals and isolated scalar roots. The [operation guide](docs/operations.md) lists the Julia signatures, supported domains, TOML schema and verification limits. The [runnable Julia examples](examples/basics.jl) combine twelve certificates in one replay.
 
-**Presentation.** The slides follow a product from IntervalArithmetic.jl, INTLAB, or kv through proof generation in Julia and verification in Lean. They also explain packed products, ranked eigenvalues and measured replay costs. [Download the slides (PDF)](docs/slides/int2lean.pdf) · [Beamer source](docs/slides/int2lean.tex). To rebuild the PDF, run `pdflatex int2lean.tex` twice from `docs/slides`.
+**Presentation.** The slides follow a product from IntervalArithmetic.jl, INTLAB, or kv through proof generation in Julia and verification in Lean. They also explain packed products, ranked eigenvalues and measured replay costs. [Download the slides (PDF)](docs/slides/intval2lean.pdf) · [Beamer source](docs/slides/intval2lean.tex). To rebuild the PDF, run `pdflatex intval2lean.tex` twice from `docs/slides`.
 
 ## Verify an interval matrix product
 
@@ -20,7 +20,7 @@ A(x,y)=\begin{pmatrix}x & y\end{pmatrix},\qquad B=\begin{pmatrix}2\\3\end{pmatri
 ```
 
 ```julia
-using IntervalArithmetic, Int2Lean
+using IntervalArithmetic, Intval2Lean
 
 a = [bareinterval(1, 2) bareinterval(-1, 1)]
 b = reshape([bareinterval(2), bareinterval(3)], 2, 1)
@@ -41,20 +41,20 @@ def output : Boxes 1 1 :=
 theorem result (A : Family inputA) (B : Family inputB) :
     Encloses output (A.val * B.val) :=
   enclosed_mul termBounds (by decide +kernel) A B
-#int2lean_check result
+#intval2lean_check result
 #print axioms result
 ```
 
-A value of `Family inputA` is a real matrix together with a proof that each entry belongs to its specified interval. `Encloses` means entrywise membership. The lemma `enclosed_mul` turns the finite endpoint checks discharged by `by decide +kernel` into a theorem about every such matrix product. [Product lemma and endpoint obligations](Int2Lean/Matrix.lean)
+A value of `Family inputA` is a real matrix together with a proof that each entry belongs to its specified interval. `Encloses` means entrywise membership. The lemma `enclosed_mul` turns the finite endpoint checks discharged by `by decide +kernel` into a theorem about every such matrix product. [Product lemma and endpoint obligations](Intval2Lean/Matrix.lean)
 
 The shipped TOML input generates the same module. Run this command from the repository root. On success it saves the module, prints the theorem’s axiom dependencies, and exits with status 0. [Installation](#install-and-run)
 
 ```console
-$ julia --project=. bin/int2lean.jl check examples/product.toml ExternalProduct.lean
-'Int2Lean.Generated.Case_ExternalProduct.result' depends on axioms: [propext, Classical.choice, Quot.sound]
+$ julia --project=. bin/intval2lean.jl check examples/product.toml ExternalProduct.lean
+'Intval2Lean.Generated.Case_ExternalProduct.result' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
 
-`#int2lean_check` checks the theorem's transitive axiom dependencies against the three listed foundations. The enclosure itself is established by the typechecked proof above. [Input claim](examples/product.toml) · [Axiom audit](Int2Lean/Audit.lean)
+`#intval2lean_check` checks the theorem's transitive axiom dependencies against the three listed foundations. The enclosure itself is established by the typechecked proof above. [Input claim](examples/product.toml) · [Axiom audit](Intval2Lean/Audit.lean)
 
 <details>
 <summary>What happens if the proposed upper bound is 6?</summary>
@@ -62,7 +62,7 @@ $ julia --project=. bin/int2lean.jl check examples/product.toml ExternalProduct.
 The admissible row $(x,y)=(2,1)$ gives $2x+3y=7$. Change only the submitted endpoint and repeat the check. This transcript shows the exit status and the failed obligation from Lean's diagnostic.
 
 ```console
-$ sed 's/-1, 7/-1, 6/' examples/product.toml | julia --project=. bin/int2lean.jl check - > bad-product.log 2>&1
+$ sed 's/-1, 7/-1, 6/' examples/product.toml | julia --project=. bin/intval2lean.jl check - > bad-product.log 2>&1
 $ echo $?
 1
 $ grep -m1 '^  DotOK' bad-product.log
@@ -75,15 +75,17 @@ For this input, `DotOK` requires the upper endpoints of the term bounds to sum t
 
 ## Install and run
 
+The Julia package and Lean modules are now named `Intval2Lean`. To migrate, update `using Int2Lean` or `import Int2Lean` and regenerate certificates from the original claims. Archived certificates can also be replayed verbatim with the pre-rename checkout at `1f7a40e`. The Julia package UUID and the TOML claim format are unchanged.
+
 Use Julia 1.10 or newer within the 1.x series and an installation of [Elan](https://github.com/leanprover/elan) that puts `lake` on your path. The tested environment uses Julia **1.10.14** and Lean **4.33.1**. The repository pins the Julia dependencies, Lean toolchain, Mathlib revision, and LeanCert revision. Clone the private repository using a GitHub account with access.
 
 ```sh
-gh repo clone ryendo/Int2Lean
-cd Int2Lean
+gh repo clone ryendo/Int2Lean intval2lean
+cd intval2lean
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
 lake exe cache get
 lake build
-julia --project=. bin/int2lean.jl check examples/product.toml
+julia --project=. bin/intval2lean.jl check examples/product.toml
 ```
 
 The initial dependency download and common-lemma build are one-time costs. Replay of an emitted module uses Lake and the pinned Lean project. It can run on a machine without Julia once those Lean dependencies are available.
@@ -99,23 +101,23 @@ addpath('interop/intlab', 'examples')
 intlab_product('product.toml')
 ```
 
-Then run `julia --project=. bin/int2lean.jl check product.toml Product.lean`. To export your own matrices, write the claim header and call `int2lean_write_value(fid, A)` under the corresponding table. Use `int2lean_write_value(fid, bracket, 'interval')` for a scalar bound such as an eigenvalue enclosure. [Example](examples/intlab_product.m) · [MATLAB writer](interop/intlab/int2lean_write_value.m)
+Then run `julia --project=. bin/intval2lean.jl check product.toml Product.lean`. To export your own matrices, write the claim header and call `intval2lean_write_value(fid, A)` under the corresponding table. Use `intval2lean_write_value(fid, bracket, 'interval')` for a scalar bound such as an eigenvalue enclosure. [Example](examples/intlab_product.m) · [MATLAB writer](interop/intlab/intval2lean_write_value.m)
 
 **C++ with kv.** With Boost headers installed, set `KV_ROOT` to the directory containing `kv/interval.hpp`. Build the example and pipe its output directly into the verifier.
 
 ```sh
 c++ -std=c++17 -O1 -frounding-math -ffp-contract=off -I"$KV_ROOT" examples/kv_product.cpp -o kv_product
-./kv_product | julia --project=. bin/int2lean.jl check - Product.lean
+./kv_product | julia --project=. bin/intval2lean.jl check - Product.lean
 ```
 
-The C++ writer reads entries through a row/column callback, so it works with different matrix containers. Both writers preserve finite binary64 endpoints bit for bit. For any other language, export the operation and supported data layouts using exact rational strings or binary64 bit patterns. [C++ example](examples/kv_product.cpp) · [C++ writer](interop/kv/int2lean.hpp) · [TOML format](docs/operations.md#toml-and-dispatch)
+The C++ writer reads entries through a row/column callback, so it works with different matrix containers. Both writers preserve finite binary64 endpoints bit for bit. For any other language, export the operation and supported data layouts using exact rational strings or binary64 bit patterns. [C++ example](examples/kv_product.cpp) · [C++ writer](interop/kv/intval2lean.hpp) · [TOML format](docs/operations.md#toml-and-dispatch)
 
 ## Certify an eigenvalue by number
 
 Supply the **one-based index in ascending order**, counting multiplicity, and the enclosure obtained from your solver. Omit `mass` for the ordinary symmetric eigenproblem. A supplied mass matrix is part of the verified data.
 
 ```julia
-using Int2Lean
+using Intval2Lean
 
 A = [4 1 0; 1 5 1; 0 1 9]
 B = [2 1 0; 1 2 0; 0 0 2]
@@ -138,7 +140,7 @@ B\succ 0,\qquad
 \nu_-(A-\ell B)\le 1,\qquad \nu_-(uB-A)\le 1\,.
 ```
 
-Since $B\succ0$, the first count bounds how many generalized eigenvalues lie below $\ell$, and the second bounds how many lie above $u$. Among three eigenvalues, these counts put the second one in $[\ell,u]$. An eigenvalue equal to an endpoint is allowed. [Inertia lemma and definition of rank](Int2Lean/IndexedSpectrum.lean)
+Since $B\succ0$, the first count bounds how many generalized eigenvalues lie below $\ell$, and the second bounds how many lie above $u$. Among three eigenvalues, these counts put the second one in $[\ell,u]$. An eigenvalue equal to an endpoint is allowed. [Inertia lemma and definition of rank](Intval2Lean/IndexedSpectrum.lean)
 
 `result` applies to every symmetric member of the serialized families. Here all boxes are points, so `concrete_result` specializes the proof to the two named matrices without taking any hypotheses. Julia's index 2 appears as index 1 in Lean's zero-based `Fin 3`. The generated box stores the upper endpoint in lowest terms as $1654187/500000$. The excerpt preserves the generated terms with line breaks added for readability.
 
@@ -156,8 +158,8 @@ theorem concrete_result :
 ```
 
 ```console
-$ julia --project=. bin/int2lean.jl check examples/indexed-eigen.toml MiddlePencilRoot.lean
-'Int2Lean.Generated.Case_MiddlePencilRoot.result' depends on axioms: [propext, Classical.choice, Quot.sound]
+$ julia --project=. bin/intval2lean.jl check examples/indexed-eigen.toml MiddlePencilRoot.lean
+'Intval2Lean.Generated.Case_MiddlePencilRoot.result' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
 
 The module audits both declarations and prints the dependency list for `result`. For repeated roots, the interval $[2,2]$ can certify either of the first two eigenvalues of $\operatorname{diag}(4,2,2)$. The third is 4. [TOML pencil](examples/indexed-eigen.toml) · [Julia examples](examples/indexed_eigen.jl) · [Operation guide](docs/operations.md#numbered-eigenvalues)
@@ -172,7 +174,7 @@ For $D=\operatorname{diag}(3,4)$ the two calls certify different exact values. T
 ```
 
 ```julia
-using Int2Lean, LinearAlgebra
+using Intval2Lean, LinearAlgebra
 A = Diagonal([3,4])
 F = norm_proof(A, 5; p=2, name="Frobenius")
 S = opnorm_proof(A, 4; p=2, name="Spectral")
@@ -182,8 +184,8 @@ println(verify([F,S]))
 The supplied point bounds become $[5,5]$ and $[4,4]$, so membership in each interval proves equality. The batched Julia call prints the following.
 
 ```text
-'Int2Lean.Batch1.Case_Frobenius.result' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Int2Lean.Batch2.Case_Spectral.result' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Intval2Lean.Batch1.Case_Frobenius.result' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Intval2Lean.Batch2.Case_Spectral.result' depends on axioms: [propext, Classical.choice, Quot.sound]
 true
 ```
 
@@ -263,14 +265,14 @@ verify(p)
 A dense tiled product can be checked from the command line without materializing its billion entries.
 
 ```sh
-julia --project=. bin/int2lean.jl check examples/tiled.toml DenseProduct.lean
+julia --project=. bin/intval2lean.jl check examples/tiled.toml DenseProduct.lean
 ```
 
 ### Version 0.4 replay measurements
 
 A 16,384-dimensional symmetric tridiagonal pencil took **2.24 s** to verify that its 8,192nd eigenvalue lies in **[0,2]**. The first 8,192 diagonal entries of `A` equal 8, the rest equal 2, every adjacent coupling equals 1, and `B = 2I`. The generated module was **1,650 bytes**. The proof checks the effect of every coupling through a shared row bound and combines two counts. A separate 16,384-dimensional diagonal pencil with independently varying entries took **2.29 s**. These are fresh-process, single-run measurements on the host described below. The [indexed example](examples/indexed_eigen.jl) includes both claims. A second tridiagonal family has uncertain diagonal and adjacent entries and verifies the narrower interval **[1.499999, 1.500001]** for the same index. Its module is 2,183 bytes. At order **50,000**, the same family certifies rank **25,000** in the same interval. Its certificate was **2,194 bytes**. Julia generated it in 2.510 s and Lean replayed it in **2.835 s** in one run. Reproduce it with `julia --project=. benchmark/scaling.jl indexed-tridiagonal 50000`.
 
-The following comparison uses the same submitted inputs and bounds with the v0.3 and v0.4 emitters. Each time is the median of three fresh `lake env lean -DwarningAsError=true` processes, alternating replay order with prebuilt dependencies. Source sizes count the entire generated module. Recreate the inputs with `julia --project=. benchmark/replay_inputs.jl /tmp/int2lean-claims`. [Benchmark inputs](benchmark/replay_inputs.jl)
+The following comparison uses the same submitted inputs and bounds with the v0.3 and v0.4 emitters. Each time is the median of three fresh `lake env lean -DwarningAsError=true` processes, alternating replay order with prebuilt dependencies. Source sizes count the entire generated module. Recreate the inputs with `julia --project=. benchmark/replay_inputs.jl /tmp/intval2lean-claims`. [Benchmark inputs](benchmark/replay_inputs.jl)
 
 | Claim | v0.3 bytes | v0.4 bytes | v0.3 replay | v0.4 replay |
 |---|---:|---:|---:|---:|
@@ -319,7 +321,7 @@ Dimension alone is a poor cost predictor. A dense matrix with unrelated coeffici
 - **Norms and sums.** Frobenius norms and entrywise sums use one checked contribution per distinct block. For the induced 2-norm of a narrow band matrix, one absolute cap per offset bounds the row and column sums. A lower bound can use a single witnessed entry. Tighter requested bounds retain the Gram/LDL fallback.
 - **Sparse spectra.** Julia groups rows by their interval coefficients and supplied bounds. Rows with matching numerical evidence can share a proof even when their column positions differ. Lean uses literal position data to define the matrix and a general theorem showing that relocating the coefficients preserves the row bound.
 - **Right quotients.** A diagonal divisor needs scalar reciprocal checks and a proof that every admissible diagonal entry is nonzero. For general structured divisors, Julia prepares bounds on the residuals, and Lean uses a preproved column-norm estimate. The preconditioner, center, and residual calculations are all checked against the matrix definitions.
-- **Trust and failure.** Lean checks rational arithmetic and instantiates proved lemmas. The emitted proofs use kernel reduction, with no `native_decide` or Julia-provided axioms. Each module uses `#int2lean_check result` to reject any transitive axiom outside `propext`, `Classical.choice`, and `Quot.sound`. It also prints the resulting list. The tested final theorems depend on `propext`, `Classical.choice`, and `Quot.sound`. A claim is verified only after successful replay. A failed sufficient test leaves the supplied conclusion unproved. The exporter never relaxes an output interval to obtain a success.
+- **Trust and failure.** Lean checks rational arithmetic and instantiates proved lemmas. The emitted proofs use kernel reduction, with no `native_decide` or Julia-provided axioms. Each module uses `#intval2lean_check result` to reject any transitive axiom outside `propext`, `Classical.choice`, and `Quot.sound`. It also prints the resulting list. The tested final theorems depend on `propext`, `Classical.choice`, and `Quot.sound`. A claim is verified only after successful replay. A failed sufficient test leaves the supplied conclusion unproved. The exporter never relaxes an output interval to obtain a success.
 
 Lean performs exact rational comparisons and typechecks the proof terms. Elementary-function and calculus certificates also use LeanCert's checked rational evaluators during replay. The block linear-algebra paths precompute numeric witnesses in Julia. It can certify a product of 50,000-dimensional constant interval matrices by applying one general dot-product bound with inner dimension 50,000. A different heuristic or external interval solver can produce the enclosure without changing the Lean lemmas.
 
@@ -334,7 +336,7 @@ For a proposed enclosure of $AB^{-1}$, supply a point right preconditioner $R$, 
 \forall i,j,\quad \bigl|(AR-XBR)_{ij}\bigr|\le r(1-q)\,.
 ```
 
-These inequalities give $\det B\ne 0$ and $`\lvert(AB^{-1}-X)_{ij}\rvert\le r`$ for every entry. A final containment check places each $`[X_{ij}-r,X_{ij}+r]`$ inside the submitted output interval. [Residual lemma](Int2Lean/Residual.lean)
+These inequalities give $\det B\ne 0$ and $`\lvert(AB^{-1}-X)_{ij}\rvert\le r`$ for every entry. A final containment check places each $`[X_{ij}-r,X_{ij}+r]`$ inside the submitted output interval. [Residual lemma](Intval2Lean/Residual.lean)
 
 ```julia
 using LinearAlgebra
@@ -355,10 +357,10 @@ The [complete 10,000-dimensional example](examples/scalable.jl) defines the divi
 - The explicit dense product accepts a term witness array of shape `(m,p,n)`. The dense right quotient accepts a named tuple with fields `R,X,C,ct,ar,at,xc,xt,e,w,d,r` for the preconditioner, center, three intermediate products with their terms, the residual, the absolute majorant, the positive margin, and row radii. The 2×2 isolation checker accepts four five-interval determinant witnesses at the supplied endpoints.
 
 ```sh
-julia --project=. bin/int2lean.jl inspect examples/tiled.toml
-julia --project=. bin/int2lean.jl emit examples/product.toml Product.lean
-julia --project=. bin/int2lean.jl replay Product.lean
-julia --project=. bin/int2lean.jl check examples/quotient.toml Quotient.lean
+julia --project=. bin/intval2lean.jl inspect examples/tiled.toml
+julia --project=. bin/intval2lean.jl emit examples/product.toml Product.lean
+julia --project=. bin/intval2lean.jl replay Product.lean
+julia --project=. bin/intval2lean.jl check examples/quotient.toml Quotient.lean
 ```
 
 `emit` writes source. `check` saves its optional output file after a successful replay. The CLI returns a nonzero status on malformed input or a rejected proof.
@@ -374,7 +376,7 @@ julia --project=. bin/int2lean.jl check examples/quotient.toml Quotient.lean
 | `src/indexed_eigen.jl`, `src/indexed_diagonal.jl` | Dense signed factors, sparse layout recognition and compressed rank counts |
 | `src/radix_product.jl`, `src/band_norm.jl` | Packed integer products and banded norm witnesses |
 | `src/entrywise.jl`, `src/geometry.jl`, `src/complex.jl`, `src/expressions.jl` | Scalar, elementwise and analytic claims |
-| `Int2Lean/` | Lean lemmas on Mathlib objects, interval soundness and transitive axiom checks |
+| `Intval2Lean/` | Lean lemmas on Mathlib objects, interval soundness and transitive axiom checks |
 
 ## Examples and tests
 

@@ -1,5 +1,5 @@
 using Test
-using Int2Lean
+using Intval2Lean
 using IntervalArithmetic: bareinterval, inf, sup
 using LinearAlgebra: I
 

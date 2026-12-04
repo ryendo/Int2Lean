@@ -1,6 +1,6 @@
-import Int2Lean.Division
+import Intval2Lean.Division
 
-namespace Int2Lean.Generated.Case_rdiv
+namespace Intval2Lean.Generated.Case_rdiv
 set_option autoImplicit false
 
 def inputA : Boxes 2 2 :=
@@ -49,6 +49,6 @@ theorem result (A : Family inputA) (B : Family inputB) :
     enclosed_sub (P := preA) (Q := centerB) (by decide +kernel) ⟨_, hA⟩ ⟨_, hX⟩
   exact enclosed_right_div A B R.val center hC hE majorant radius margin
     (by decide +kernel) (by decide +kernel)
-#int2lean_check result
+#intval2lean_check result
 #print axioms result
-end Int2Lean.Generated.Case_rdiv
+end Intval2Lean.Generated.Case_rdiv

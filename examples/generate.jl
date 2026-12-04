@@ -1,7 +1,7 @@
 using IntervalArithmetic
-using Int2Lean
+using Intval2Lean
 
-# These matrices and answers belong to the caller. Int2Lean only sees the
+# These matrices and answers belong to the caller. Intval2Lean only sees the
 # supplied numbers, irrespective of how the external solver obtained them.
 I(lo,hi=lo) = bareinterval(Rational{BigInt},lo,hi)
 a = [I(2,21//10) I(-1//10,1//10); I(-1//10,1//10) I(4,41//10)]

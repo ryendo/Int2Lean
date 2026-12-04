@@ -136,6 +136,6 @@ function residual_formalize(A,B,S,name,cert;identity_numerator=false)
     println(io,"  have hz : Encloses b$defect (1-B.val*R) := fun i j => $hdef i j _ _ ($hi i j) (hc i j)")
     println(io,"  have he : Encloses b$e (A.val*R-X*(B.val*R)) := fun i j => $he i j _ _ (ha i j) (hxc i j)")
     println(io,"  exact finish_residual (err:=$(lit(Bounds(-err,err)))) (radius:=$(lit(Bounds(-radius,radius)))) (q:=$(rat(q))) (r:=$(rat(radius))) (e:=$(rat(err))) A B R X hx hz $hcap ($herr _ he) $hout (by decide +kernel)")
-    println(io,"#int2lean_check result\n#print axioms result\nend Int2Lean.Generated.Case_$name")
+    println(io,"#intval2lean_check result\n#print axioms result\nend Intval2Lean.Generated.Case_$name")
     Formalization(:rdiv,QuadMatrix(b.nodes,s),String(take!(io)))
 end

@@ -124,7 +124,7 @@ function indexed_eigen_proof(A::AbstractMatrix,k::Integer,result;mass=nothing,me
     P=symmetric_input(A,n)
     Qmass=isnothing(mass) ? asbounds.(Matrix{Int}(LinearAlgebra.I,n,n)) : symmetric_input(mass,n)
     io=IOBuffer()
-    println(io,"import Int2Lean.IndexedCertificate\n\nnamespace Int2Lean.Generated.Case_$name\nopen Int2Lean.Indexed")
+    println(io,"import Intval2Lean.IndexedCertificate\n\nnamespace Intval2Lean.Generated.Case_$name\nopen Intval2Lean.Indexed")
     write_symmetric_input(io,"inputA",P)
     if isnothing(mass)
         println(io,"def inputB : Boxes $n $n := fun i j => if i=j then ⟨1,1⟩ else ⟨0,0⟩")
@@ -149,7 +149,7 @@ function indexed_eigen_proof(A::AbstractMatrix,k::Integer,result;mass=nothing,me
         sym=upper ? "(B.property.2.smul (IsSelfAdjoint.all (output.hi:ℝ))).sub A.property.2" :
                     "A.property.2.sub (B.property.2.smul (IsSelfAdjoint.all (output.lo:ℝ)))"
         println(io,"private theorem count$tag (A : SymmetricFamily inputA) (B : SymmetricFamily inputB) : negIndex ($expr) ≤ $budget :=")
-        println(io,"  count_le (Int2Lean.Indexed.shift_mem A B output.$side $upper) ($sym) $args $budget (by decide +kernel) (by decide +kernel) (by decide +kernel)")
+        println(io,"  count_le (Intval2Lean.Indexed.shift_mem A B output.$side $upper) ($sym) $args $budget (by decide +kernel) (by decide +kernel) (by decide +kernel)")
     end
     idx="(⟨$(k-1),by decide⟩ : Fin $n)"
     if isnothing(mass)
@@ -167,7 +167,7 @@ function indexed_eigen_proof(A::AbstractMatrix,k::Integer,result;mass=nothing,me
             b="(checkedMember inputB (by decide +kernel))"
             println(io,"theorem concrete_result : (representative inputB).PosDef ∧ RankedEigenvalue (representative inputA) (representative inputB) $idx output := result $a $b")
         end
-        println(io,"#int2lean_check concrete_result")
+        println(io,"#intval2lean_check concrete_result")
     end
     finish_artifact(io,:eigenindex,s,name)
 end

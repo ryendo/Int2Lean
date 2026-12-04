@@ -123,7 +123,7 @@
    "configFile": "lakefile.toml"
   }
  ],
- "name": "int2lean",
+ "name": "intval2lean",
  "lakeDir": ".lake",
  "fixedToolchain": false
 }

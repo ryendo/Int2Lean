@@ -1,5 +1,5 @@
 @testset "portable interval endpoints" begin
-    decode = Int2Lean.literal_endpoint
+    decode = Intval2Lean.literal_endpoint
     @test decode("f64:3fb999999999999a") == big(3602879701896397)//big(36028797018963968)
     @test decode("f64:8000000000000000") == decode("f64:0000000000000000") == 0
     @test decode("f64:0000000000000001") == 1//(big(1)<<1074)
@@ -9,7 +9,7 @@
                 "f64:garbage", "f64:3fb999999999999", "f64:03fb999999999999a", 0.1)
         @test_throws ArgumentError decode(bad)
     end
-    @test_throws ArgumentError Int2Lean.literal_box(["f64:0000000000000001", 0])
+    @test_throws ArgumentError Intval2Lean.literal_box(["f64:0000000000000001", 0])
 
     # Pin the statement and proof to the exact dyadic value supplied by the producer.
     claim(answer) = """

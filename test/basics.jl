@@ -82,7 +82,7 @@ end
     @test_throws ProcessFailedException verify(expression_proof(:(1/x),(x=(-1,1),),(-100,100)))
     mktempdir() do dir
         file=joinpath(dir,"Audit.lean")
-        write(file,"import Int2Lean.Audit\naxiom untrusted : False\ntheorem result : False := untrusted\n#int2lean_check result\n")
+        write(file,"import Intval2Lean.Audit\naxiom untrusted : False\ntheorem result : False := untrusted\n#intval2lean_check result\n")
         @test !success(Cmd(`lake env lean $file`;dir=dirname(@__DIR__)))
     end
 end

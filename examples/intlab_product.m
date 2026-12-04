@@ -9,9 +9,9 @@ product = a(1) * b(1) + a(2) * b(2);
 if fid == -1, error('%s', message); end
 cleanup = onCleanup(@() fclose(fid));
 fprintf(fid, 'operation = "mul"\nname = "ExternalProduct"\n[A]\n');
-int2lean_write_value(fid, a);
+intval2lean_write_value(fid, a);
 fprintf(fid, '[B]\n');
-int2lean_write_value(fid, b);
+intval2lean_write_value(fid, b);
 fprintf(fid, '[result]\n');
-int2lean_write_value(fid, product);
+intval2lean_write_value(fid, product);
 end

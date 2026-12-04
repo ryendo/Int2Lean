@@ -1,6 +1,6 @@
-import Int2Lean.Matrix
+import Intval2Lean.Matrix
 
-namespace Int2Lean.Generated.Case_mul
+namespace Intval2Lean.Generated.Case_mul
 set_option autoImplicit false
 
 def inputA : Boxes 2 2 :=
@@ -16,6 +16,6 @@ def output : Boxes 2 2 :=
 theorem result (A : Family inputA) (B : Family inputB) :
     Encloses output (A.val * B.val) :=
   enclosed_mul termBounds (by decide +kernel) A B
-#int2lean_check result
+#intval2lean_check result
 #print axioms result
-end Int2Lean.Generated.Case_mul
+end Intval2Lean.Generated.Case_mul

@@ -12,12 +12,12 @@ function inverse_trig_step(op,a,s,h,depth)
     op===:acosh && a.lo<1 && throw(DomainError(a,"acosh requires x ≥ 1"))
     f=op===:asin ? "sin" : op===:acos ? "cos" : "cosh"
     lower,upper=op===:asin ? (-big(π)/2,big(π)/2) : op===:acos ? (0,big(π)) : (0,Inf)
-    number="(by int2lean_angle)"
+    number="(by intval2lean_angle)"
     side(q,v,upper)="Functions."*(upper ? "point_le" : "le_point")*" .$f $(rat(q)) $(rat(v)) $depth (by decide +kernel)"
     function witness(q,v,lower_side)
         trivial=lower_side ? q<=lower : q>=upper
         trivial && return "(Or.inl $number)"
-        range=op===:acosh ? number : "(by constructor <;> int2lean_angle)"
+        range=op===:acosh ? number : "(by constructor <;> intval2lean_angle)"
         term="⟨$range, $(side(q,v,xor(lower_side,op===:acos)))⟩"
         op===:acosh && !lower_side ? term : "(Or.inr $term)"
     end
@@ -113,10 +113,10 @@ function zipblocks!(b,op,x,y,s)
 end
 function box_header(io,op,name)
     mod=(haskey(INVERSE_FUNCS,op) || op in (:tan,:tanh,:sinc)) ? "Trig" : haskey(ELEMENTARY,op) ? "Functions" : "Elementary"
-    println(io,"import Int2Lean.$mod\n\nnamespace Int2Lean.Generated.Case_$name")
+    println(io,"import Intval2Lean.$mod\n\nnamespace Intval2Lean.Generated.Case_$name")
 end
 function finish_artifact(io,op,result,name)
-    println(io,"#int2lean_check result\n#print axioms result\nend Int2Lean.Generated.Case_$name")
+    println(io,"#intval2lean_check result\n#print axioms result\nend Intval2Lean.Generated.Case_$name")
     Formalization(op,result,String(take!(io)))
 end
 """Certify a scalar function on one or two finite intervals. Negative integer powers require an interval excluding zero."""

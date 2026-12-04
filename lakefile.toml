@@ -1,6 +1,6 @@
-name = "int2lean"
+name = "intval2lean"
 version = "0.4.0"
-defaultTargets = ["Int2Lean"]
+defaultTargets = ["Intval2Lean"]
 
 [[require]]
 name = "mathlib"
@@ -13,4 +13,4 @@ git = "https://github.com/alerad/leancert"
 rev = "621a43d7cf21f87872392a01e874f2f1dbddc926"
 
 [[lean_lib]]
-name = "Int2Lean"
+name = "Intval2Lean"

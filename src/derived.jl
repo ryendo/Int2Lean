@@ -9,8 +9,8 @@ function scale_proof(A::AbstractMatrix,factor,result::AbstractMatrix;name="scale
 end
 
 function nested_evidence(io,p,name,localname)
-    body=split(p.source,"namespace Int2Lean.Generated.Case_$name\n";limit=2)[2]
-    stop=findlast("#int2lean_check result",body)
+    body=split(p.source,"namespace Intval2Lean.Generated.Case_$name\n";limit=2)[2]
+    stop=findlast("#intval2lean_check result",body)
     println(io,"namespace $localname\n",SubString(body,1,first(stop)-1),"end $localname")
 end
 
@@ -26,7 +26,7 @@ function condition_proof(A::AbstractMatrix,invbox::AbstractMatrix,result;normA,n
     s=asbounds(result); a=asbounds(normA); v=asbounds(normInv)
     io=IOBuffer()
     imports=unique(vcat((split(strip(first(split(t.source,"namespace ";limit=2))),'\n') for t in (reg,lhs,rhs))...))
-    foreach(l->println(io,l),imports); println(io,"\nnamespace Int2Lean.Generated.Case_$name\nopen Int2Lean.Quad")
+    foreach(l->println(io,l),imports); println(io,"\nnamespace Intval2Lean.Generated.Case_$name\nopen Intval2Lean.Quad")
     nested_evidence(io,reg,name,"Regularity"); nested_evidence(io,lhs,name,"Original"); nested_evidence(io,rhs,name,"Inverse")
     notation=p==1 ? "‖A.val.transpose‖ * ‖(A.val⁻¹).transpose‖" : "‖A.val‖ * ‖A.val⁻¹‖"
     scope=p==2 ? "L2Operator" : "Operator"

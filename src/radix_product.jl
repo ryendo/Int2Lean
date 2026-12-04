@@ -83,7 +83,7 @@ function radix_product(A,B,S,name)
     large=max(length(X),length(Y),length(Z))>1024
     mod=large ? "RadixRows" : "RadixProduct"
     io=IOBuffer()
-    println(io,"import Int2Lean.$mod\n\nnamespace Int2Lean.Generated.Case_$name\nopen Int2Lean.RadixProduct")
+    println(io,"import Intval2Lean.$mod\n\nnamespace Intval2Lean.Generated.Case_$name\nopen Intval2Lean.RadixProduct")
     if large
         radix_rows(io,X,Y,Z,base,a,d,c)
     else

@@ -68,6 +68,6 @@ function global_spectrum(A,s,name;rows=nothing)
         println(io,"theorem result (A : Family inputA) (t : ℝ) (ht : Module.End.HasEigenvalue A.val.toLin' t) :")
         println(io,"    ∃ i, (ranges i).Holds t := ⟨0, global_range A t ht⟩")
     end
-    println(io,"#int2lean_check result\n#print axioms result\nend Int2Lean.Generated.Case_$name")
+    println(io,"#intval2lean_check result\n#print axioms result\nend Intval2Lean.Generated.Case_$name")
     Formalization(:eigen,isnothing(rows) ? s : rows,String(take!(io)))
 end

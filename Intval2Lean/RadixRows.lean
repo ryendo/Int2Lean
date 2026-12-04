@@ -22,7 +22,7 @@ def dot : List ℤ → List ℤ → ℤ
   | x::xs,y::ys => x*y + dot xs ys
   | _,_ => 0
 
-private theorem pack_list {n} (b : ℤ) (f : Fin n → ℤ) :
+theorem pack_list_eq {n} (b : ℤ) (f : Fin n → ℤ) :
     pack b f = horner b (List.ofFn f) := by
   induction n with
   | zero => simp [pack,horner]
@@ -65,10 +65,10 @@ theorem exact_rows {m n p a d c b} (right : Rows n (Packed p d b))
   · exact fun i => (right.atFin i).bound
   · exact fun i => (pairs.atFin i).answer.bound
   · intro k
-    rw [pack_list, rightMatrix, Rows.collect]
+    rw [pack_list_eq, rightMatrix, Rows.collect]
     exact (right.atFin k).checked
   · intro i
-    rw [dot_list,pack_list,leftMatrix,answerMatrix, Rows.collect,Rows.collect]
+    rw [dot_list,pack_list_eq,leftMatrix,answerMatrix, Rows.collect,Rows.collect]
     have eq : List.ofFn scores = right.data.map Packed.score := by
       rw [← right.collect, List.map_ofFn]; rfl
     rw [eq,(pairs.atFin i).answer.checked]

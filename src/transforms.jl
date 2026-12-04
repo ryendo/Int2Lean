@@ -50,10 +50,10 @@ end
 
 # Reuse a checked certificate inside the same module, under an isolated namespace.
 function wrapped(p,name)
-    header=split(p.source,'\n';limit=2)[1]
     start="namespace Intval2Lean.Generated.Case_$name\n"
     a=findfirst(start,p.source)
-    z=findlast("#print axioms result",p.source)
+    header=strip(SubString(p.source,1,first(a)-1))
+    z=findlast("#intval2lean_check result",p.source)
     io=IOBuffer()
     println(io,header,"\nimport Intval2Lean.Transforms\n\n",start,"namespace Evidence")
     print(io,SubString(p.source,last(a)+1,first(z)-1))

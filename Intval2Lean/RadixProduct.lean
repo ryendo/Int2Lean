@@ -33,6 +33,13 @@ private theorem digits_zero {b : ℤ} (hb : 0 < b) {n} (x : Fin n → ℤ)
     rw [z, zero_add] at h
     exact Fin.cases z (ih _ (fun j => small j.succ) ((mul_eq_zero.mp h).resolve_left hb.ne'))
 
+/-- Equality of two packed scores determines every digit when their differences fit the base. -/
+theorem eq_of_pack_eq {n} {b : ℤ} (hb : 0 < b) (x y : Fin n → ℤ)
+    (small : ∀ j, |x j - y j| < b) (h : pack b x = pack b y) : ∀ j, x j = y j := by
+  have hz : pack b (fun j => x j - y j) = 0 := by
+    simpa only [pack,sub_mul,Finset.sum_sub_distrib,sub_eq_zero] using h
+  exact fun j => sub_eq_zero.mp (digits_zero hb _ small hz j)
+
 abbrev Capped {m n} (A : Integers m n) (a : ℤ) := ∀ i j, |A i j| ≤ a
 
 /-- A single exact integer per row certifies a whole row of the product. -/

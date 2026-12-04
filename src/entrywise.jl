@@ -45,33 +45,33 @@ function unary_function(op,p)
     end
     throw(ArgumentError("unsupported unary operation or exponent: $op, $p"))
 end
-function unary_step(op,a,s,h,p,depth)
+function unary_step(op,a,s,h,p,depth;aname=lit(a),sname=lit(s))
     haskey(INVERSE_FUNCS,op) && return inverse_trig_step(op,a,s,h,depth)
     if op in (:sin,:cos) && s.lo <= -1 && s.hi >= 1
-        return "Functions.$(op)_unit (s:=$(lit(s))) $h (by decide +kernel)"
+        return "Functions.$(op)_unit (s:=$sname) $h (by decide +kernel)"
     end
-    op===:sinc && iszero(a) && return "Functions.sinc_zero (s:=$(lit(s))) $h (by decide +kernel)"
+    op===:sinc && iszero(a) && return "Functions.sinc_zero (s:=$sname) $h (by decide +kernel)"
     scalar_domain(op,a)
-    pars="(a:=$(lit(a))) (s:=$(lit(s)))"
+    pars="(a:=$aname) (s:=$sname)"
     if op===:power && p<0
         scalar_domain(:reciprocal,a)
         n=abs(big(p))
         q=Bounds(extrema((a.lo^n,a.hi^n))...)
-        pos=unary_step(:power,a,q,h,n,depth)
-        return "Box.negativePower (s:=$(lit(s))) $n ($pos) (by decide +kernel)"
+        pos=unary_step(:power,a,q,h,n,depth;aname)
+        return "Box.negativePower (s:=$sname) $n ($pos) (by decide +kernel)"
     elseif op===:power
         lemma=iseven(p) ? "evenPower" : "oddPower"
         return "Box.$lemma $pars $p (by decide +kernel) $h (by decide +kernel)"
     elseif haskey(SIMPLE_UNARY,op)
         return "Box.$(SIMPLE_UNARY[op][2]) $pars $h (by decide +kernel)"
     end
-    op in (:tan,:tanh) && return "Functions.forward_box .$op $(lit(a)) $(lit(s)) $depth (by decide +kernel) (by decide +kernel) $h"
+    op in (:tan,:tanh) && return "Functions.forward_box .$op $aname $sname $depth (by decide +kernel) (by decide +kernel) $h"
     expr=op===:sinc ? ".sinc (.mul (.namedConst .pi) (.var 0))" : ".$(ELEMENTARY[op][1]) (.var 0)"
     "Functions.unary (e:=$expr) $pars (depth:=$depth) (by decide +kernel) (by decide +kernel) $h"
 end
-function binary_step(op,a,b,s,h,g)
+function binary_step(op,a,b,s,h,g;aname=lit(a),bname=lit(b),sname=lit(s))
     op===:divide && scalar_domain(:divide,b)
-    "Box.$(SIMPLE_BINARY[op][2]) (a:=$(lit(a))) (b:=$(lit(b))) (s:=$(lit(s))) $h $g (by decide +kernel)"
+    "Box.$(SIMPLE_BINARY[op][2]) (a:=$aname) (b:=$bname) (s:=$sname) $h $g (by decide +kernel)"
 end
 function prepared_image(op,a)
     lo=max(0,a.lo,-a.hi); hi=magnitude(a)
@@ -136,12 +136,12 @@ function scalar_proof(op::Symbol,x,more...;result,name=string(op),power=nothing,
         println(io,"def inputB : Box := $(lit(b))")
         f=SIMPLE_BINARY[op][1]
         println(io,"theorem result (x y : ℝ) (hx : inputA.Holds x) (hy : inputB.Holds y) : output.Holds ($f x y) :=")
-        println(io,"  ",binary_step(op,a,b,s,"hx","hy"))
+        println(io,"  ",binary_step(op,a,b,s,"hx","hy";aname="inputA",bname="inputB",sname="output"))
     else
         isempty(more) || throw(ArgumentError("expected one input interval"))
         f=unary_function(op,power)
         println(io,"theorem result (x : ℝ) (hx : inputA.Holds x) : output.Holds ($f x) :=")
-        println(io,"  ",unary_step(op,a,s,"hx",power,depth))
+        println(io,"  ",unary_step(op,a,s,"hx",power,depth;aname="inputA",sname="output"))
     end
     finish_artifact(io,op,s,name)
 end

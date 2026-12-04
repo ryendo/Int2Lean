@@ -80,7 +80,7 @@ function radix_product(A,B,S,name)
     a,d,c=maximum(abs,X),maximum(abs,Y),maximum(abs,Z)
     # Every signed digit of A*B-C has magnitude strictly less than this base.
     base=max(big(2),1+n*a*d+c)
-    large=max(length(X),length(Y),length(Z))>1024
+    large=max(length(X),length(Y),length(Z))>=1024
     mod=large ? "RadixRows" : "RadixProduct"
     io=IOBuffer()
     println(io,"import Intval2Lean.$mod\n\nnamespace Intval2Lean.Generated.Case_$name\nopen Intval2Lean.RadixProduct")

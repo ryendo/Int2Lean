@@ -172,12 +172,17 @@ function model!(b,A::TiledMatrix)
     tile!(0,0,size(A)...)
 end
 function model!(b,A::Diagonal)
-    entries=Entry[]
-    for (i,v) in enumerate(A.diag)
-        x=asbounds(v)
-        x==ZBOX || push!(entries,(i,i,x))
+    # Both diagonal quadrants use contiguous slices of the supplied diagonal.
+    # The off-diagonal quadrants are exact zero at every level.
+    function build(first,n)
+        n==0 && return leaf!(b,0,0,ZBOX)
+        n==1 && return leaf!(b,1,1,asbounds(A.diag[first]))
+        k = n÷2
+        upper = build(first,k)
+        lower = build(first+k,n-k)
+        branch!(b,n,n,(upper,leaf!(b,k,n-k,ZBOX),leaf!(b,n-k,k,ZBOX),lower))
     end
-    sparse_node!(b,entries,size(A)...)
+    build(1,length(A.diag))
 end
 model!(b,A::AbstractMatrix) = dense_node!(b,A,1,1,size(A)...)
 

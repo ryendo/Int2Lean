@@ -6,6 +6,9 @@ using LinearAlgebra: SingularException, Diagonal, svd
 using SparseArrays: SparseMatrixCSC, nzrange, rowvals, nonzeros, sparse
 using TOML
 
+export write_packed_product, ProductFiles
+export center_radius_product, write_center_radius_product
+export with_verifier, VerificationSession
 export sum_proof, difference_proof, product_proof, quotient_proof, eigen_proof, proof_info, read_claim, sparse_bounds, background_bounds
 export Formalization, formalize, write_lean, verify, Bounds, ProofWitnessUnavailable, UniformMatrix, TiledMatrix, ResidualCertificate
 
@@ -57,6 +60,8 @@ include("witnesses.jl")
 include("emit.jl")
 include("quadtree.jl")
 include("radix_product.jl")
+include("packed_interval.jl")
+include("center_radius.jl")
 include("spectral_rows.jl")
 include("diagonal.jl")
 include("residual.jl")
@@ -77,6 +82,7 @@ include("expressions.jl")
 include("complex.jl")
 include("derived.jl")
 include("dispatch.jl")
+include("session.jl")
 
 function boxmatrix(x, dims=nothing)
     x isa AbstractMatrix && !isempty(x) || throw(ArgumentError("expected a nonempty matrix"))
@@ -97,7 +103,7 @@ function matrix_formalize(op::Symbol, input::AbstractMatrix, others::AbstractMat
     certificate isa ResidualCertificate && (op!==:rdiv || backend===:dense) &&
         throw(ArgumentError("a ResidualCertificate requires structured right division"))
     occursin(r"\A[A-Za-z][A-Za-z0-9_]*\z", name) || throw(ArgumentError("invalid theorem namespace"))
-    backend in (:auto,:dense,:quad,:palette,:radix) || throw(ArgumentError("unknown backend $backend"))
+    backend in (:auto,:dense,:quad,:palette,:radix,:packed,:center_radius) || throw(ArgumentError("unknown backend $backend"))
     if op === :mul && backend === :auto && isnothing(certificate) &&
             all(M -> M isa TiledMatrix, (input,only(others),result))
         proof = tiled_product_proof(input,only(others),result,name)
@@ -109,6 +115,19 @@ function matrix_formalize(op::Symbol, input::AbstractMatrix, others::AbstractMat
         proof=radix_product(input,only(others),result,name)
         !isnothing(proof) && return proof
         backend===:radix && throw(ProofWitnessUnavailable("radix verification requires finite point inputs and output on the product denominator grid"))
+    end
+    if backend === :center_radius
+        op === :mul && isnothing(certificate) || throw(ArgumentError("center-radius verification requires a product without a term witness"))
+        return center_radius_product(input,only(others);name,result)
+    end
+    if backend === :packed
+        op === :mul && isnothing(certificate) || throw(ArgumentError("packed verification requires a matrix product without a term witness"))
+        return packed_interval_product(input,only(others),result,name)
+    end
+    if op === :mul && backend === :auto && isnothing(certificate) &&
+            all(M -> M isa StridedMatrix,(input,only(others),result)) &&
+            big(size(input,1))*size(input,2)*size(result,2) >= 512
+        return packed_interval_product(input,only(others),result,name)
     end
     if op===:eigen && result isa Union{Bounds,Interval,BareInterval,ComplexBox}
         isnothing(certificate) && backend in (:auto,:quad) || throw(ArgumentError("global spectral bounds use the block checker"))

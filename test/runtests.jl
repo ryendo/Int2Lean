@@ -53,3 +53,5 @@ include("indexed_eigen.jl")
 include("fast_paths.jl")
 
 include("interop.jl")
+
+include("dense_products.jl")

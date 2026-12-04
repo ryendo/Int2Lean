@@ -133,7 +133,7 @@ theorem square_product (X : Family inputA) (Y : Family inputB) :
 
 **Reuse the theorem.** In a downstream proof, `result X Y` gives the enclosure directly. [Reusing a certificate in Mathlib](examples/mathlib.jl)
 
-## Why proof checking can be fast
+## Why checking in the Lean kernel can be fast
 
 Each operation uses a proof designed for **fast verification by the Lean kernel**. For example, an interval matrix product can use bounds on individual dot products, monotonicity for nonnegative entries, or one proof for a repeating block. Julia prepares the witnesses. The kernel checks exact endpoint inequalities and the application of a previously proved matrix lemma.
 

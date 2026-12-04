@@ -77,7 +77,22 @@ using IntervalArithmetic: bareinterval, interval, inf, sup
             end
             @test_throws ErrorException verify(bundle)
         end
-        @test verify(write_packed_product(joinpath(tmp,"packed"),a,b,c;rows_per_module=1))
+        bundle = write_packed_product(joinpath(tmp,"packed"),a,b,c;rows_per_module=1)
+        # Compare the theorem's three decoded matrices with ordinary Lean matrix
+        # literals independently of the row ordering, signs and packing widths.
+        open(joinpath(bundle.directory,last(bundle.modules)*".lean"),"a") do io
+            println(io,"namespace Intval2Lean.Generated.Case_PackedProduct")
+            for (label,data) in (("inputA",a),("inputB",b),("output",c))
+                ref = label*"Literal"
+                Intval2Lean.boxesdef(io,ref,Intval2Lean.asbounds.(data))
+                for i in axes(data,1), j in axes(data,2)
+                    coords = "$(i-1) $(j-1)"
+                    println(io,"example : ($label $coords : Box) = $ref $coords := by decide +kernel")
+                end
+            end
+            println(io,"end Intval2Lean.Generated.Case_PackedProduct")
+        end
+        @test verify(bundle)
     end
 end
 

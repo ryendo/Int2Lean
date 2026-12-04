@@ -1,0 +1,143 @@
+# Dense interval product certificates
+
+There are two different output specifications. Choose the one your downstream proof needs.
+
+| Julia call | Conclusion for every real $X\in A$ and $Y\in B$ |
+|---|---|
+| `product_proof(A,B,C)` | $(XY)_{ij}\in C_{ij}$ for **the supplied numerical endpoints**, at every $i,j$. |
+| `center_radius_product(A,B)` | $(XY)_{ij}\in[D_{ij}-R_{ij},D_{ij}+R_{ij}]$, with **exact rational matrix expressions** for $D$ and $R$. |
+| `center_radius_product(A,B; result=C)` | The center–radius interval is contained in the supplied $C_{ij}$ at every entry, hence $XY\in C$. Direct containment replay is useful for small cases. |
+
+```julia
+using IntervalArithmetic, Intval2Lean
+
+A = [interval(1.249,1.25) interval(0.249,0.25);
+     interval(0.249,0.25) interval(1.249,1.25)]
+B = [interval(-0.002,0.002) interval(-0.001,0.001);
+     interval(-0.001,0.001) interval(-0.002,0.002)]
+C = A * B
+p = product_proof(A,B,C; name="SquareProduct")
+verify(p)
+write_lean("SquareProduct.lean",p)
+
+q = center_radius_product(A,B)
+verify(q)
+q.result[1,2]                      # exact rational bounds for this entry
+```
+
+### Derivation
+
+Let $A_0,B_0$ be chosen rational centers. Suppose $|X-A_0|\le U$ and $|Y-B_0|\le V$ entrywise. Expanding $XY-A_0B_0$ and applying the scalar triangle inequality inside each dot product gives
+
+```math
+D=A_0B_0,\qquad R=|A_0|V+U|B_0|+UV,\qquad
+D_{ij}-R_{ij}\le(XY)_{ij}\le D_{ij}+R_{ij}.
+```
+
+Here $|A_0|$ is entrywise absolute value and juxtaposition is ordinary matrix multiplication. For a single input interval $[l,h]$, the exact midpoint has radius $(h-l)/2$. For any other chosen center $c$, the radius $\max(c-l,h-c)$ covers both endpoints. The Lean structure `Cover` requires proofs of the two endpoint inequalities. The exported theorem quantifies over the original input boxes. Instantiating it leaves all four rational matrix products unevaluated. Computing a numerical entry later costs one pass over the inner dimension. [Mathlib-based proof](../Intval2Lean/CenterRadius.lean) · [Rump, *Fast interval matrix multiplication*](https://www.tuhh.de/ti3/paper/rump/Ru11a.pdf)
+
+Julia can supply externally computed centers, including rounded midpoints, with `centers=(mid.(A),mid.(B))`. Other options include `centers=:zero` and `centers=:quantized, bits=8, block=(16,16)`. For quantization Julia selects a dyadic step for each block from its maximum midpoint magnitude. Lean defines the rounded center as $2^e\lfloor m/2^e+1/2\rfloor$ and derives its covering radius from the original bounds. Arbitrary choices of centers or scales still give a sound structured theorem.
+
+### Explicit numerical endpoints
+
+The generic `backend=:dense` emits $mnp$ term intervals for an $m\times n$ by $n\times p$ product. The signed `backend=:packed` rescales finite rational bounds to integer grids. It represents a row $v$ by $\sum_j v_j b^j$. Julia supplies right-hand row scores for both endpoints and for their negative parts. The kernel checks each score against the decoded data. Sign-stable left intervals give linear combinations of those scores. For a left interval crossing zero, a guard bit selects the larger endpoint product separately in each column. A second application to the negated left interval supplies the lower bound. Lean verifies the digit bounds, both comparisons with each submitted output row, and the transfer back to real matrices. It accepts wider submitted bounds when the inequalities hold. An incorrect narrower interval fails. [Signed packing proof](../Intval2Lean/PackedInterval.lean) · [Point-product packing proof](../Intval2Lean/RadixProduct.lean)
+
+There are $O(mn+np+mp)$ stored fields for fixed endpoint precision. The output digit width includes the bits needed by the accumulated dot product, and the integers used in row comparisons can have $p$ times as many bits as one digit. Scalar operation counts alone understate kernel time. The automatic route also retains the small termwise checker, the exact point checker, and specialized sparse, uniform and tiled checkers.
+
+### Storage and replay
+
+```julia
+files = write_center_radius_product("structured_certificate",A,B)
+verify(files)
+explicit = write_packed_product("numerical_certificate",A,B,C; rows_per_module=32)
+verify(explicit)
+```
+
+Both functions write to a new directory and return the modules in dependency order. For a standalone structured source, use `write_lean(path,center_radius_product(A,B))`. The bundle stores each finite binary64 endpoint in ten base-128 digits, most significant first. Input matrices with other rational endpoints use two fixed-width integer fields, a common denominator and a signed offset per group. The Lean decoder interprets the actual bits, including subnormals and signed zero, as rationals. Lean checks payload length and the ASCII encoding when reading a sidecar. Copy the `.a7` files as binary data when moving a certificate. The two decoded endpoints define $[\min(l,h),\max(l,h)]$, which supplies input validity structurally. The Julia API accepts only finite ordered endpoints. Comparing with external data means comparing the saved input literals and their dimensions. Changing an input payload changes the theorem's subject.
+
+For large inputs Julia writes row groups. The final Lean module references the checked data modules. Its mathematical definitions are marked `noncomputable` to keep executable-code generation from copying the payloads again. They remain reducible in the kernel. At order 2,048 the first implementation copied 160 MiB into the final object file. A targeted comparison reduced that object to 19 KiB. At order 10,000 the final object is 30 KiB, in addition to the separately stored inputs. `verify(files)` compiles every module from source and the final theorem undergoes the transitive axiom audit.
+
+## Measurements
+
+**Structured midpoint certificate, medium widths.** Each input entry has its own pseudorandom center and positive radius. Both $n\times n$ matrices are materialized in Julia. The theorem bounds every output entry separately. “Build” sums fresh Lean invocations that compile the source modules with the kernel and audit the final theorem. “Replay” is a second pass using the stock `leanchecker` on every new module against its prebuilt imports. It includes process startup and importing in each invocation. These are single-run wall times. [All stages, memory peaks, limits and width regimes](../benchmark/dense-times.tsv)
+
+| Order $n$ | Julia certificate + write (s) | Source + data (MiB) | Build (s) | Independent replay (s) | Peak build RSS (GiB) |
+|---:|---:|---:|---:|---:|---:|
+| 32 | 0.00019 | 0.040 | 1.49 | 4.60 | 1.70 |
+| 64 | 0.00036 | 0.157 | 1.54 | 4.67 | 1.70 |
+| 128 | 0.00126 | 0.626 | 1.78 | 5.12 | 1.71 |
+| 256 | 0.00478 | 2.50 | 1.85 | 4.94 | 1.70 |
+| 512 | 0.01894 | 10.00 | 1.87 | 4.82 | 1.71 |
+| 1,024 | 0.09394 | 40.00 | 1.93 | 5.31 | 1.80 |
+| 2,048 | 0.458 | 160.00 | 4.16 | 13.67 | 1.70 |
+| 4,096 | 1.733 | 640.00 | 9.63 | 30.84 | 1.72 |
+| **10,000** | **22.760** | **3,814.70** | **55.07** | **134.94** | **1.70** |
+
+At order 10,000 input construction took 5.41 s and Julia peaked at 4.59 GiB. Lean's cumulative profiler reported 6.0 ms of source parsing, 82.2 ms of elaboration and 1.68 ms under “type checking” across 31 modules. Sidecar reading and embedding happen outside the source parser. Interpretation took 12.41 s. These internal categories exclude startup and differ from a replay of the serialized declarations. The independently replayed conclusion contains 100 million exact rational interval expressions. This timing does not verify 100 million separately supplied numerical output intervals.
+
+**Explicit numerical output.** For the generic versus packed comparison, the two methods receive identical outward-rounded IntervalArithmetic.jl dot-product endpoints for each order. Both verify the full submitted matrix. At order eight the packed certificate checked 64 concrete intervals in 2.29 s, compared with 19.97 s for the generic certificate.
+
+| Checker | Order | Output intervals | Julia generation (s) | Certificate (B) | Build (s) | Independent replay (s) |
+|---|---:|---:|---:|---:|---:|---:|
+| Generic term intervals | 4 | 16 | 0.00053 | 14,265 | 2.65 | 5.68 |
+| Packed signed intervals | 4 | 16 | 0.00107 | 7,909 | 2.05 | 4.89 |
+| Generic term intervals | 8 | 64 | 0.00226 | 93,384 | 19.97 | 20.45 |
+| Packed signed intervals | 8 | 64 | 0.00138 | 25,385 | 2.29 | 6.57 |
+| Packed signed intervals | 16 | 256 | 0.00227 | 90,167 | 2.71 | 5.15 |
+| Packed signed intervals | 32 | 1,024 | 0.01271 | 343,632 | 9.15 | 9.51 |
+| Packed signed intervals | 64 | 4,096 | 0.06022 | 1,369,086 | 16.10 | 18.75 |
+
+For the Julia expression **`C = A * B`**, the following measurements use decorated IntervalArithmetic.jl matrices and its default multiplication algorithm. Lean proves inclusion in every supplied interval. The largest verified explicit output in this series has **16,384 numerical intervals**.
+
+| Order | Output intervals | Julia `A * B` (s) | Julia certificate (s) | Build (s) | Independent replay (s) |
+|---:|---:|---:|---:|---:|---:|
+| 64 | 4,096 | 0.0058 | 0.0669 | 17.95 | 16.48 |
+| 128 | 16,384 | 0.2978 | 0.2844 | 80.13 | 70.33 |
+
+At order 128 the certificate occupied 5,406,668 bytes, build RSS peaked at 1.90 GiB and the Lean profiler attributed 65.0 s to type checking. Independently timing the full external `A * B` at order 1,024 gave 1.18 s. Eight sampled structured intervals fit in its corresponding output intervals. [Full external product timings](../benchmark/interval-reference.tsv)
+
+The generic order-16 process exceeded a 3,200 MiB RSS cap. For the termwise numerical reference at order 128, the packed producer wrote 5,406,664 bytes in 0.220 s after computing the reference in 0.135 s. The source check exceeded a 70 s wall limit. For exact **point** inputs, the radix checker proved an order-16 signed integer product in 3.47 s. At order 32 the earlier array certificate reached the 2,400 MiB memory limit. Switching to separate bounded-row proofs at this size verified the same point product in 5.15 s (31,427 bytes), with independent replay in 5.75 s. At order 64 the row checker took 24.10 s (107,453 bytes) and replay took 7.82 s. Point equality has different hypotheses from positive-width interval multiplication. [Measured failures and point baseline](../benchmark/dense-times.tsv)
+
+### Enclosure quality and choice of centers
+
+For the width study, centers are uniform on $[-1,1)$ and radii are uniform on $[w/2,3w/2)$, with $w=10^{-6},10^{-2},1$. Each row below reports the largest ratio of structured width to the width of a natural interval dot product in eight deterministic sample positions at order 64. The Lean theorem still covers every position. [All 4-, 6-, 8-, 12- and 16-bit tests, including global, row, column and block scaling](../benchmark/center-quality.tsv)
+
+| Center or residual estimate | Narrow | Medium | Wide |
+|---|---:|---:|---:|
+| Exact midpoint | 1.000001 | 1.011 | 1.206 |
+| Zero center | 274,740 | 28.480 | 1.382 |
+| 8-bit center, $16\times16$ blocks | 4,017 | 1.420 | 1.213 |
+| 16-bit center, $16\times16$ blocks | 9.053 | 1.011 | 1.206 |
+| Midpoint, residual bound in blocks of 4 | 1.332 | 1.346 | 1.518 |
+| Midpoint, residual bound in blocks of 16 | 1.495 | 1.510 | 1.778 |
+
+For midpoint $m$ and half-width $r$, changing the center to $c$ requires radius $r+|c-m|$. With the other factor's center $d$ and radius $v$ fixed, the scalar perturbation radius is $v|c|+(v+|d|)(r+|c-m|)$. By the triangle inequality this is at least $v|m|+(v+|d|)r$. Applying the same argument to the other factor proves that exact midpoints minimize this particular radius formula. Quantization remains available when another calculation needs low-bit centers.
+
+The residual experiment used the smaller of $\lVert p\rVert_1\lVert q\rVert_\infty$ and $\lVert p\rVert_\infty\lVert q\rVert_1$ in each inner-index block for each of the three nonnegative products. The Lean lemma `block_dot_le` proves this bound by summing the termwise inequalities. Block size one recovers the entrywise residual. Larger blocks increased widths on these inputs, while the structured proof already leaves the residual unevaluated. This experiment is a Julia diagnostic. The default theorem uses the original residual formula.
+
+### Capacity on 16 GB and 32 GB machines
+
+With concrete binary64 input matrices, the largest tested structured order is **10,000**. Between orders 2,048, 4,096 and 10,000 the observed Julia peak grew by 59.5 and 39.8 bytes per additional matrix cell, respectively. Extrapolating both slopes from the measured 10,000 peak, and reserving 25% of physical RAM for the OS and other work, gives the following **memory planning ranges**. GB here is decimal. The two factors and their decoded numerical data still have quadratic size.
+
+| Installed RAM | Estimated structured order | Explicit numerical output |
+|---|---:|---|
+| 16 GB | about 14,800–16,700 | Verified through 128, with an 80.13 s build for the submitted Julia product. |
+| 32 GB | about 20,500–24,100 | Same measured evidence. Extra RAM alone gives no measured wall-time improvement. |
+
+The estimates assume sequential row-group compilation, comparable data widths, sufficient disk throughput, and the same Julia allocation pattern. Allow roughly $80n^2$ bytes for the two source payloads and their compiled copies together. Wider rational grids, independent downstream evaluation of every output endpoint, and concurrent Julia/Lean processes change the resource requirements. Memory measurements for the structured theorem do not predict a maximum order for a separately supplied $C$.
+
+### Reproduction
+
+Measurements used Ubuntu 26.04 LTS, an AMD Ryzen 7 H 255, Julia 1.10.14, IntervalArithmetic.jl 1.0.14, Lean 4.33.1 and the pinned Mathlib. Each process used one logical CPU, one Julia thread, one BLAS thread and one Lean worker. Candidate and certificate generation times exclude a small warm-up. Peak Julia RSS covers the producer process, including the sampled quality diagnostic. The runner uses fresh output directories, GNU time and Linux process statistics. Each limit applies per stage and per module.
+
+```sh
+lake build
+taskset -c 2 python3 benchmark/dense_replay.py /tmp/mid --memory-mib 2020
+taskset -c 2 python3 benchmark/dense_replay.py /tmp/large --orders 2048 4096 10000 --regimes medium --memory-mib 5400
+taskset -c 2 python3 benchmark/dense_replay.py /tmp/explicit --method packed --orders 4 8 16 32 64 128 --regimes medium --timeout 70 --memory-mib 2400
+taskset -c 2 python3 benchmark/dense_replay.py /tmp/generic --method dense --orders 4 8 16 --regimes medium --timeout 50 --memory-mib 3200
+taskset -c 2 python3 benchmark/dense_replay.py /tmp/points --method radix --orders 16 32 64 --regimes medium --timeout 65 --memory-mib 2400
+julia --project=. benchmark/center_quality.jl
+julia --project=. benchmark/interval_reference.jl 32 64 128 256 512 1024
+python3 benchmark/dense_replay.py /tmp/ia --method ia-packed --orders 64 128 --regimes medium --timeout 175 --memory-mib 2800
+```

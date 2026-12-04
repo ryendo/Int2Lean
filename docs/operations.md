@@ -4,6 +4,14 @@ Each operation takes a result computed by the caller. The default Julia API acce
 
 ## Interval geometry
 
+For finite closed intervals $I=[a,b]$ and $J=[c,d]$, `formalize(:intersection, I, J; result=K)` certifies the exact intersection. Set $\ell=\max(a,c)$ and $u=\min(b,d)$. Supply $K=[\ell,u]$ when $\ell\le u$ and `nothing` when $\ell>u$. For example, the first call proves $[-2,3]\cap[1,4]=[1,3]$. The second proves that the closed interval with center $3$ and radius $1/2$ is $[5/2,7/2]$.
+
+```julia
+using Intval2Lean
+verify(formalize(:intersection, (-2,3), (1,4); result=(1,3)))
+verify(formalize(:midrad, 3, 1//2; result=(5//2,7//2)))
+```
+
 | Operation passed to `formalize` | Inputs | Submitted result |
 |---|---|---|
 | `:infsup`, `:midrad` | Two point inputs, respectively endpoints or center and nonnegative radius | Exact resulting box |
@@ -14,12 +22,26 @@ Each operation takes a result computed by the caller. The default Julia API acce
 | `:bisect` | One interval | Two intervals meeting at its exact midpoint. The theorem `cover` characterizes membership in their union. |
 | `:subset`, `:interior`, `:disjoint`, `:overlap`, `:contains` | Two intervals, or an interval and a point for `:contains` | `true` or `false`. Interior requires strict inclusion at both endpoints. Touching closed intervals overlap. |
 
+## Scalar functions and entrywise maps
+
+Pass the input interval $I$ and the proposed result $J$ to `scalar_proof`. For a unary function $f$, the theorem states $\forall x\in I,\ f(x)\in J$. For a binary function $g$ with input intervals $I,K$, it states $\forall x\in I,\ \forall y\in K,\ g(x,y)\in J$. The bounds must hold on the entire input domain. For example, $x^{-2}$ is defined throughout $[-2,-1]$, and its exact range there is $[1/4,1]$.
+
 ```julia
-verify(formalize(:intersection, (0,1), (2,3); result=nothing))
-verify(formalize(:midrad, 3, 1//2; result=(5//2,7//2)))
+using Intval2Lean
+verify(scalar_proof(:power, (-2,-1); power=-2, result=(1//4,1)))
+verify(map_proof(:square, [(0,1),(-2,3)]; result=[(0,1),(0,9)]))
+verify(complex_proof(:abs, ComplexBox(3,4); result=5))
 ```
 
-## Scalar functions and entrywise maps
+The vector example certifies two enclosures at once. The complex example certifies $|3+4\mathrm{i}|=5$. In general, `ComplexBox(I,J)` denotes $\{z\in\mathbb C:\Re z\in I,\ \Im z\in J\}$.
+
+```math
+(x_1,x_2)\in[0,1]\times[-2,3]
+\quad\Longrightarrow\quad
+(x_1^2,x_2^2)\in[0,1]\times[0,9].
+```
+
+For matrices the same call verifies $f(X_{ij})\in C_{ij}$ for every admissible $X$ and index $(i,j)$. For instance, `map_proof(:mul,A,B;result=C)` certifies $X_{ij}Y_{ij}\in C_{ij}$, while `product_proof(A,B,C)` certifies $\sum_k X_{ik}Y_{kj}\in C_{ij}$.
 
 `scalar_proof(op, a[,b]; result, power, depth)` handles scalar boxes. `map_proof` takes matching vectors or matrices and applies the same operation to each entry. Repeated input and output blocks share proofs.
 
@@ -27,13 +49,25 @@ verify(formalize(:midrad, 3, 1//2; result=(5//2,7//2)))
 - Elementary functions include `:exp`, `:log`, `:sin`, `:cos`, `:tan`, `:asin`, `:acos`, `:atan`, `:sinh`, `:cosh`, `:tanh`, `:asinh`, `:acosh`, `:atanh`, `:erf`, and Julia's normalized `:sinc`. Division, negative powers, and tangent need certified pole exclusion. Inverse trigonometric functions use their principal real branch. Square root accepts a zero endpoint.
 - `ComplexBox(real_box, imaginary_box)` represents a closed rectangle. `complex_proof` checks scalar addition, subtraction, negation, multiplication, division, conjugation, absolute value, and squared absolute value. Complex multiplication uses independent rectangular components. The denominator rectangle in a division must exclude the origin.
 
-```julia
-verify(scalar_proof(:power, (-2,-1); power=-2, result=(1//4,1)))
-verify(map_proof(:square, [(0,1),(-2,3)]; result=[(0,1),(0,9)]))
-verify(complex_proof(:abs, ComplexBox(3,4); result=5))
+## Vector and matrix operations
+
+Write $X\in A$ when $X_{ij}\in A_{ij}$ for every entry. Given interval matrices $A,B,C$ of sizes $m\times n$, $n\times p$, $m\times p$, the certificate proves
+
+```math
+\forall X\in A,\quad\forall Y\in B,\quad
+C^-_{ij}\le \sum_{k=1}^{n}X_{ik}Y_{kj}\le C^+_{ij}
+\qquad(1\le i\le m,\ 1\le j\le p).
 ```
 
-## Vector and matrix operations
+```julia
+using Intval2Lean, IntervalArithmetic
+A = [interval(1,2) interval(-1,1); interval(0,1) interval(2,3)]
+B = interval.([2 1; 1 -1])
+C = A * B
+verify(product_proof(A,B,C; backend=:packed))
+```
+
+`IntervalArithmetic.jl` computes the four proposed intervals. For example, $(XY)_{11}=2X_{11}+X_{12}\in[1,5]$. Lean checks all four entries against the original endpoints. Vector products use the same interpretation. Given vectors $u\in U$, $v\in V$, `dot_proof(U,V,J)` certifies $\sum_i u_i v_i\in J$ and `outer_proof(U,V,C)` certifies $u_i v_j\in C_{ij}$.
 
 | Julia entry point | Mathematical quantity |
 |---|---|
@@ -53,14 +87,63 @@ verify(complex_proof(:abs, ComplexBox(3,4); result=5))
 
 For a diagonal definiteness check, Lean checks the lower endpoint and validity of each distinct diagonal interval. For dense symmetric members, row dominance is sufficient when the off-diagonal magnitude sum fits below the diagonal lower bound, after subtracting the requested margin for strict positivity. Other dense cases use the rational LDL certificate. [Definiteness lemmas](../Intval2Lean/Dominance.lean)
 
+### Norms, reductions and determinants
+
+For every $X\in A$, pass the proposed scalar interval $J$ as the second argument of `norm_proof(A,J)`, `opnorm_proof(A,J)` or `determinant_proof(A,J)`. The choice of norm matters even for a diagonal matrix. For $D=\mathrm{diag}(3,4)$, the following statements certify three different quantities.
+
+```math
+\lVert D\rVert_F=\sqrt{\sum_{i,j}D_{ij}^2}=5,\qquad
+\lVert D\rVert_{2\to2}=\sup_{\lVert v\rVert_2=1}\lVert Dv\rVert_2=4,\qquad
+\det D=12.
+```
+
+```julia
+using Intval2Lean, LinearAlgebra
+D = Diagonal([3,4])
+verify([norm_proof(D,5; p=2), opnorm_proof(D,4; p=2),
+        determinant_proof(D,12), reduction_proof(:trace,D,7)])
+```
+
+For an interval matrix the conclusions are enclosures. For example, `reduction_proof(:trace,A,J)` proves $\sum_i X_{ii}\in J$ for every square $X\in A$. The induced $1$- and infinity norms bound $\max_j\sum_i |X_{ij}|$ and $\max_i\sum_j |X_{ij}|$, respectively.
+
+### Linear solves, inverses and right quotients
+
+`solve_proof(A,B,S)` certifies that every $X\in A$ is invertible and that for each $b\in B$ the unique solution to $Xz=b$ belongs to $S$. Here $X=\mathrm{diag}(2,4)$, so $z=(b_1/2,b_2/4)$ and the verified claim is
+
+```math
+b\in[2,4]\times[-4,4]\quad\Longrightarrow\quad
+\exists!\,z\in\mathbb R^2:\ Xz=b,\qquad X^{-1}b\in[1,2]\times[-1,1].
+```
+
+```julia
+using Intval2Lean, LinearAlgebra
+X = Diagonal([2,4])
+verify(solve_proof(X, [(2,4),(-4,4)], [(1,2),(-1,1)]))
+verify(inverse_proof(X, Diagonal([1//2,1//4])))
+```
+
+For a right quotient `quotient_proof(A,B,C)` proves $\det Y\ne0$ and $XY^{-1}\in C$ for every $X\in A$, $Y\in B$. For the condition number, supply an inverse enclosure and bounds on both induced norms to `condition_proof`. Lean verifies $\kappa_p(X)=\lVert X\rVert_{p\to p}\lVert X^{-1}\rVert_{p\to p}\in J$.
+
 ### Numbered eigenvalues
 
 `indexed_eigen_proof(A,k,bracket; mass=nothing, method=:auto, name="indexedEigenvalue")`, `eigen_proof(A,bracket; index=k, mass=B)` and `formalize(:eigenindex,A,B; index=k,result=bracket)` accept an externally computed enclosure. The CLI uses `operation="eigenindex"`, a one-based integer `index`, `A`, an optional `B`, and an interval `result`. To use tridiagonal TOML storage set `format="symmetric_tridiagonal"` with arrays `diagonal` and `offdiagonal` of lengths n and n−1.
 
-For every covered pair the theorem gives a nondecreasing list of n real values satisfying
-`det(A − t B) = det(B) ∏ᵢ (values[i] − t)` for every real t, with `values[k]` inside the supplied closed interval. The generalized theorem includes Mathlib's `B.PosDef`. The lemma `Intval2Lean.Indexed.RankedEigenvalue.exists_eigenvector` gives an enclosed value and a nonzero real vector satisfying the pencil equation. Dense point certificates additionally export `concrete_result` for the literal inputs. For uncertain dense coefficients, `SymmetricFamily` ranges over matrices inside every original box with equal mirrored entries. The generated module certifies that their intersections admit a symmetric matrix.
+For every symmetric $X\in A$ and symmetric $Y\in B$, Lean proves $Y\succ0$ and exhibits ordered roots $\lambda_1\le\cdots\le\lambda_n$, counted with multiplicity, such that
 
-Given endpoints ℓ and u, the checker verifies that the negative indices of A−ℓB and uB−A are at most k−1 and n−k. Strict negatives exclude endpoint zeros from each count. Mathlib's spectral theorem and invariance of the real quadratic signature under congruence connect these two counts to the ordered characteristic roots. Julia computes exact rational witnesses. Lean checks factor identities, residual inequalities and signs without computing eigenvalues.
+```math
+\det(X-tY)=\det(Y)\prod_{i=1}^n(\lambda_i-t)\quad(t\in\mathbb R),
+\qquad \ell\le\lambda_k\le u.
+```
+
+```julia
+using Intval2Lean
+A = [2 1; 1 2]
+verify(indexed_eigen_proof(A, 2, (3,3)))
+```
+
+Here $Y=I$, $\det(A-tI)=(1-t)(3-t)$, and Julia's one-based index $k=2$ selects $3$. Supply `mass=B` for a pencil. Writing $\nu_-(H)$ for the number of strictly negative eigenvalues of $H$, the certificate checks $\nu_-(X-\ell Y)\le k-1$ and $\nu_-(uY-X)\le n-k$. Endpoint equality is allowed.
+
+The lemma `Intval2Lean.Indexed.RankedEigenvalue.exists_eigenvector` gives a nonzero real vector for an enclosed eigenvalue. Dense point certificates also export `concrete_result`. For uncertain dense coefficients, `SymmetricFamily` requires equal mirrored entries and the generated module verifies that this family is inhabited. [Worked generalized eigenproblem](guide.md#certify-an-eigenvalue-by-number)
 
 | Method | Witness and scope |
 |---|---|
@@ -80,7 +163,17 @@ For a complex spectral rectangle, Lean applies Mathlib's Gershgorin theorem over
 
 ## Expressions and calculus
 
+The named tuple fixes the box $D=[1,2]\times[3,4]$ and variable order $(x,y)$. For every $(x,y)\in D$, the example certifies $xy+\log x\in[3,9]$ and $\partial_x(xy+x^2)=y+2x\in[5,8]$. For $F(x,y)=(xy,x+y)$ it certifies all four coordinate derivatives, one row per function.
+
+```math
+DF(x,y)=\begin{pmatrix}y&x\\1&1\end{pmatrix}
+\in\begin{pmatrix}{[3,4]}&{[1,2]}\\{[1,1]}&{[1,1]}\end{pmatrix}.
+```
+
+The last two calls prove $\int_0^1 x^2\,dx\in[1/4,2/5]$ and $\exists!\,x\in[1,2],\ x^2-2=0$, respectively.
+
 ```julia
+using Intval2Lean
 xy = (x=(1,2), y=(3,4))
 proofs = [
     expression_proof(:(x*y + log(x)), xy, (3,9)),

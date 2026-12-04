@@ -1,0 +1,11 @@
+group	certificates	seconds
+geometry	25	2.0465
+scalar	28	4.0246
+complex	8	2.0945
+matrix	9	2.7226
+reductions	14	4.5221
+solves	4	3.7466
+spectra	5	2.3662
+indexed	2	2.3006
+calculus	7	2.9894
+all	102	14.3134

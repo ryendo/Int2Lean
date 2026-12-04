@@ -130,6 +130,17 @@ Matrix entries live in `Matrix (Fin m) (Fin n) ℝ`. Membership in a `Box` is de
 
 ## Matrix arithmetic and spectral guarantees
 
+**Definiteness and eigenvalue bounds.** Consider diagonal matrices $X$ with $X_{11}\in[2,3]$ and $X_{22}\in[4,5]$. The first call proves positive definiteness for every symmetric member. The second encloses every real eigenvalue in the union of the two submitted intervals.
+
+```julia
+using Intval2Lean, LinearAlgebra
+A = Diagonal([(2,3),(4,5)])
+verify(pd_proof(A; margin=1))
+verify(eigen_proof(A, [(2,3),(4,5)]))
+```
+
+The positive margin $q=1$ gives $v^\mathsf{T}Xv\ge q\lVert v\rVert_2^2>0$ for $v\ne0$. The spectral conclusion is $\sigma_{\mathbb R}(X)\subseteq[2,3]\cup[4,5]$. To enclose the $k$th eigenvalue specifically, use the [indexed certificate](operations.md#numbered-eigenvalues).
+
 For an interval matrix $P$, write $\mathcal{F}(P)$ for the set of real matrices with one entry in each prescribed interval. For example, `product_proof(P,Q,S)` proves
 
 ```math
@@ -265,7 +276,7 @@ The [complete 10,000-dimensional example](../examples/scalable.jl) defines the d
 ## API and file formats
 
 - `formalize(op,A[,B];result,name,certificate,backend)` builds a `Formalization`. Its fields are `operation`, `result`, and `source`. A result matrix supports normal Julia indexing, including when it is stored as a compressed view.
-- `backend=:auto` selects a checker by operation, storage, and size. `:quad` selects the structured routes, `:palette` selects entrywise addition or subtraction, and `:dense` selects the original explicit dense checker. Use `backend=:radix` to require the exact packed point-product checker. The dense checker can accept external term-by-term witnesses. A scalar global spectral interval and a `ResidualCertificate` use structured verification.
+- `backend=:auto` selects a checker by operation, storage, and size. `:quad` selects the structured routes, `:palette` selects entrywise addition or subtraction, and `:dense` selects the original explicit dense checker. Use `backend=:radix` to require the exact packed point-product checker. Use `backend=:packed` for signed intervals with an explicit output and `center_radius_product(A,B)` for a symbolic output. `write_center_radius_product` and `write_packed_product` emit bundles that `verify` can replay. The dense checker accepts external term-by-term witnesses. A scalar global spectral interval and a `ResidualCertificate` use structured verification. [Dense product design](dense-products.md)
 - `proof_info(p)` reports the checker, output shape, source bytes, and number of private theorem declarations. `write_lean(path,p)` emits a module. `verify(p; lake="lake",project=...)` runs the pinned kernel check. Pass a vector of proofs to either function to share one module and one Lean startup. Batch entries have separate namespaces.
 - `read_claim(path)` or `read_claim(io)` reads a TOML claim, including scalar, vector, matrix, expression, and calculus claims. All supported operation IDs can be listed with `operations()` or the CLI. Supported matrix formats are `dense`, `sparse`, `diagonal`, `symmetric_tridiagonal`, `uniform`, `tiled`, and `background`. Spectral results use `ranges` or a single `interval`. Endpoints accept integers, quoted rationals such as `"-1/16"`, and tagged binary64 bit patterns.
 - The explicit dense product accepts a term witness array of shape `(m,p,n)`. The dense right quotient accepts a named tuple with fields `R,X,C,ct,ar,at,xc,xt,e,w,d,r` for the preconditioner, center, three intermediate products with their terms, the residual, the absolute majorant, the positive margin, and row radii. The 2×2 isolation checker accepts four five-interval determinant witnesses at the supplied endpoints.

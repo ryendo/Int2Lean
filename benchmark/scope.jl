@@ -23,6 +23,7 @@ function scope_cases()
                                        result=UniformMatrix(50_000,50_000,(0,16))),
         "square" => () -> read_claim(joinpath(@__DIR__,"..","examples","square-product.toml")),
         "nonnegative" => nonnegative_product(6),
+        "random8" => random_product(8),
         "uniform" => dense_product(50_000),
         "tiled" => tiled_product(32_768),
         "frobenius" => fixtures["frobenius"](50_000),

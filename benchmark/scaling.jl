@@ -2,6 +2,8 @@ using Intval2Lean
 using LinearAlgebra
 using SparseArrays
 using Printf
+using Random: Xoshiro
+using IntervalArithmetic: bareinterval
 
 # Each fixture supplies the result independently. Timing excludes fixture construction.
 function sparse_product(n)
@@ -22,6 +24,21 @@ function dense_product(n)
     b=UniformMatrix(n,n,(3,4))
     c=UniformMatrix(n,n,(-4*n,8*n))
     ()->product_proof(a,b,c;name="DenseProduct")
+end
+function random_product(n)
+    n > 0 || throw(ArgumentError("matrix order must be positive"))
+    function factor(seed)
+        rng = Xoshiro(seed)
+        map(CartesianIndices((n, n))) do _
+            lo = rand(rng, -32:32)
+            bareinterval(Float64(lo), Float64(lo + rand(rng, 1:8)))
+        end
+    end
+    a = factor(20261204)
+    b = factor(20261205)
+    # Evaluate the natural interval enclosure independently for each dot product.
+    c = [sum(a[i,k] * b[k,j] for k in 1:n) for i in 1:n, j in 1:n]
+    () -> product_proof(a,b,c; name="RandomDenseProduct")
 end
 function tiled_product(n)
     iseven(n) || throw(ArgumentError("tiled_product requires an even order"))
@@ -82,7 +99,7 @@ const fixtures=Dict("indexed-tridiagonal"=>indexed_tridiagonal,"frobenius"=>n->(
     "spectral-norm"=>n->(()->opnorm_proof(Diagonal(fill((2,3),n)),(2,3))),
     "det"=>n->bidiagonal_reduction(:det,n),"trace"=>n->bidiagonal_reduction(:trace,n),"sparse-add"=>n->irregular_entrywise(:add,n),
     "sparse-sub"=>n->irregular_entrywise(:sub,n),"sparse-product"=>sparse_product,"dense-product"=>dense_product,"tiled-product"=>tiled_product,
-    "irregular-eigen"=>irregular_eigen,"diagonal-quotient"=>diagonal_quotient,
+    "random-product"=>random_product,"irregular-eigen"=>irregular_eigen,"diagonal-quotient"=>diagonal_quotient,
     "interval-quotient"=>interval_quotient)
 function benchmark_case(label,n)
     prepare=fixtures[label](n)

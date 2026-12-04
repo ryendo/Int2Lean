@@ -2,6 +2,8 @@
 
 The measurements below start from fixed inputs and a proposed result. A successful run checks the corresponding Mathlib theorem and audits its transitive axioms.
 
+[Random dense products, separate kernel replay, enclosure widths and memory estimates](dense-products.md#measurements)
+
 ## Sizes and timings
 
 Measurements used Julia 1.10.14, Lean 4.33.1 and the pinned dependencies on an AMD Ryzen 7 H 255 under Linux. Each process was pinned to one logical CPU with one Julia thread and one Lean worker. For **Julia generation**, each case has one untimed warm-up followed by three timed calls to generate the Lean source. Fixture construction and writing the file are outside that timer. The README product reads its TOML fixture during generation. Each **Lean verification** starts a fresh `lake env lean -DwarningAsError=true` process with the dependencies already built. Wall time includes Lake and Lean startup, imports, elaboration, kernel checking and the axiom audit. The table gives medians of three runs. Other host activity and filesystem caches can affect these times.
@@ -13,6 +15,7 @@ Measurements used Julia 1.10.14, Lean 4.33.1 and the pinned dependencies on an A
 | Entrywise square | Uniform $50{,}000\times50{,}000$, $[-2,4]^2\subseteq[0,16]$ entrywise | 0.047 | 1.964 | 733 |
 | README matrix product | Two dense $2\times2$ binary64 interval matrices | 0.271 | 1.735 | 2,287 |
 | Nonnegative matrix product | Two dense $6\times6$ inputs with varying positive-width intervals | 0.138 | 2.014 | 2,131 |
+| Random dense product | Two signed order-eight matrices, all 64 external interval enclosures | 0.660 | 1.908 | 7,743 |
 | Uniform matrix product | Order 50,000, input entries in $[-1,2]$ and $[3,4]$ | 0.018 | 1.756 | 948 |
 | Periodic matrix product | Order 32,768, two repeating $2\times2$ tiles | 0.091 | 1.646 | 1,105 |
 | Frobenius norm | Uniform order 50,000, $150{,}000\le\lVert X\rVert_F\le200{,}000$ | 0.015 | 2.189 | 915 |
@@ -59,3 +62,44 @@ julia --project=. benchmark/features.jl /tmp/intval2lean-features --time-operati
 ```
 
 The command emits a module per operation case in `operations/`, a module per feature group beside it, and `operation-times.tsv`. The coverage check fails if the operation registry gains an ID without a fixture.
+
+## Repeated checks across the operation registry
+
+A verification session keeps the checked imports in memory. Each request parses its own source and starts from an immutable environment captured immediately after the imports. It retains **zero certificate declarations** between calls. Two different results can therefore use the same theorem name. A failed proof raises an error, and the next request still undergoes ordinary Lean elaboration, kernel type checking and the transitive axiom audit. Changing the import header starts another worker. The Julia do-block closes its workers and temporary files.
+
+```julia
+using Intval2Lean
+with_verifier() do session
+    verify(session, scalar_proof(:abs, (-2,3); result=(0,3)))
+    verify(session, scalar_proof(:abs, (-4,1); result=(0,4)))
+end
+```
+
+All **102 certificates covering 92 operation IDs** were checked both ways. Each file was timed once per path on one logical CPU. Files were grouped by their exact import header. Across the 73 checks that reused a worker, the median dropped from **1.723 s to 0.0256 s**. Across all 102 checks, including 29 worker starts, elapsed times summed to **196.73 s** for separate invocations and **67.11 s** for the session. Groups with few matching headers can spend most of their time starting workers. [Per-operation inputs, source sizes and timings](../benchmark/session-times.tsv)
+
+When all inputs are available together, `verify(proofs)` groups the certificates into one Lean file. Each theorem has a distinct namespace and keeps its own axiom audit. A single batch of all 102 certificates took **14.31 s**. The last column below times a fresh batch for each group. [Batch measurements](../benchmark/batch-times.tsv)
+
+| Operation group | Claims | Separate invocations (s) | Verification session (s) | One batch (s) |
+|---|---:|---:|---:|---:|
+| Interval geometry | 25 | 43.78 | 2.46 | 2.05 |
+| Real scalar arithmetic and elementary functions | 28 | 54.68 | 7.79 | 4.02 |
+| Complex arithmetic | 8 | 13.02 | 2.04 | 2.09 |
+| Matrix and vector operations | 9 | 15.21 | 9.98 | 2.72 |
+| Reductions, norms and determinants | 14 | 31.42 | 12.95 | 4.52 |
+| Linear solves and inverses | 4 | 9.17 | 9.38 | 3.75 |
+| Definiteness and spectra | 5 | 9.85 | 10.81 | 2.37 |
+| Numbered eigenvalues | 2 | 4.53 | 4.59 | 2.30 |
+| Expressions and calculus | 7 | 15.08 | 7.10 | 2.99 |
+
+### Checking the meaning of each theorem
+
+For each of the 102 fixtures, a second test generates the previous and current proofs in distinct namespaces. It compares **all 175 public theorem declarations**, including input validity, the bisection cover and partial derivatives. For each declaration, Lean checks that the new proof inhabits the old theorem’s type **and conversely**, and audits both proofs for additional axioms. This checks domains, quantifiers, literal data occurring in the propositions and the conclusions on these examples. A separate regression runs the README's `C = A * B` example and compares its emitted file byte for byte. Additional negative tests narrow an output, corrupt an auxiliary packing score, truncate a data file and submit a bad result after a good one in the same session.
+
+```sh
+julia --project=. benchmark/features.jl /tmp/current-fixtures
+julia --project=. benchmark/session.jl /tmp/current-fixtures /tmp/session-times.tsv
+julia --project=. benchmark/session.jl /tmp/current-fixtures /tmp/batch-times.tsv --batch
+git worktree add --detach /tmp/intval2lean-reference a85187e
+julia --project=/tmp/intval2lean-reference /tmp/intval2lean-reference/benchmark/features.jl /tmp/reference-fixtures
+julia --project=. benchmark/contracts.jl /tmp/reference-fixtures /tmp/current-fixtures /tmp/contract-proofs
+```

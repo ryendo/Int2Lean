@@ -38,7 +38,9 @@ verify(p)                              # returns true after Lean checks the proo
 write_lean("SquareProduct.lean", p)
 ```
 
-For any interval matrix `P`, `Family P` represents the real matrices whose entries belong to the corresponding intervals of `P`. Thus `result` below quantifies over every admissible pair of input matrices. The proof checks bounds on the two terms of each dot product, then checks that their sum lies in the declared output interval. [Complete generated proof](examples/SquareProduct.lean) · [Product lemma](Intval2Lean/Matrix.lean)
+### The generated proof file
+
+`SquareProduct.lean` is a 21-line, 864-byte Lean source file. It imports `Intval2Lean.Matrix` and defines the exact rational intervals for the inputs (`inputA`, `inputB`), the eight scalar products (`termBounds`) and the four output entries (`output`). Its final theorem reads as follows. [Complete generated file](examples/SquareProduct.lean)
 
 ```lean
 def output : Boxes 2 2 :=
@@ -49,6 +51,18 @@ theorem result (A : Family inputA) (B : Family inputB) :
 #intval2lean_check result
 #print axioms result
 ```
+
+`Family inputA` means a real matrix with every entry in the corresponding input interval. The theorem therefore applies to every admissible pair of matrices. After the initial `lake build`, the following command compiles the certificate with Lean alone and writes the importable module `SquareProduct.olean`.
+
+```sh
+lake env lean -DwarningAsError=true -o SquareProduct.olean SquareProduct.lean
+```
+
+### Why proof checking can be fast
+
+Julia supplies the term bounds in advance. For the bottom-right entry it supplies $[2,2]$ for $2\cdot1$ and $[6,8]$ for $y\cdot2$. Lean checks both against the input endpoints and checks that $[2+6,2+8]$ lies in $[8,10]$. In the proof above, `by decide +kernel` checks these finite rational conditions for all four entries. The precompiled lemma `enclosed_mul` then gives the conclusion over the reals. [Exact checks and soundness proof](Intval2Lean/Matrix.lean)
+
+Larger products can use shorter proofs. For an exact integer product, Julia can encode each row as one integer in a sufficiently large base. Lean checks the packed row identities and the digit bounds that make them imply equality in every column. In a recorded benchmark on the same $12\times16$ by $16\times10$ input, the v0.3 certificate took **14.71 s** to check (35,824 bytes) and the v0.4 packed certificate took **2.19 s** (2,755 bytes). These are medians of three fresh Lean invocations per version with dependencies prebuilt, excluding Julia generation. [Packing lemma](Intval2Lean/RadixProduct.lean) · [Benchmark inputs and timings](docs/guide.md#version-04-replay-measurements)
 
 ## Scope and verification
 

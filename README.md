@@ -1,10 +1,6 @@
 # Intval2Lean
 
-Intval2Lean is a Julia library that formalizes mathematical claims obtained from verified numerical computations and proves them again in Lean 4. It takes the inputs and result of a numerical operation and writes a `.lean` file containing the corresponding theorem and its proof.
-
-<a id="benefits"></a>
-
-**The checked theorem can be reused as a lemma in other Lean proofs.** Its validity is **independent of the numerical library’s correctness**.
+<a id="benefits"></a>Intval2Lean is a Julia library that takes the inputs and proposed result of a verified numerical computation and writes a `.lean` file containing the corresponding theorem and proof. The Lean 4 kernel checks that the result follows from the inputs, so you can reuse the theorem as a lemma without trusting the numerical library.
 
 ## Getting started
 
@@ -36,43 +32,37 @@ Update Julia and Lean imports to `Intval2Lean` and regenerate certificates, or r
 
 ## Example Usage: Verify an interval matrix product
 
-Start Julia with `julia --project=.` from the repository root. Each `interval(lo, hi)` below defines one matrix entry. With $h=1/1024$, the widest input interval has width $6h<0.006$. IntervalArithmetic.jl computes the product, then `verify` runs Lean on the proposed enclosure.
+Start Julia with `julia --project=.` from the repository root. Each `interval(lo, hi)` defines one entry. IntervalArithmetic.jl computes the product, and `verify` checks its enclosure in Lean.
 
 ```julia
 using IntervalArithmetic, Intval2Lean
 
-h = 1/1024
-r = h/4
-A = [interval(1.25-r, 1.25+r) interval(0.25-r, 0.25+r);
-     interval(0.25-r, 0.25+r) interval(1.25-r, 1.25+r)]
-B = [interval(-3*h, 3*h) interval(-h, h);
-     interval(-h, h)     interval(-3*h, 3*h)]
+A = [interval(1.249, 1.25) interval(0.249, 0.25);
+     interval(0.249, 0.25) interval(1.249, 1.25)]
+B = [interval(-0.002, 0.002) interval(-0.001, 0.001);
+     interval(-0.001, 0.001) interval(-0.002, 0.002)]
 C = A * B
 p = product_proof(A, B, C; name="SquareProduct")
 verify(p)
 write_lean("SquareProduct.lean", p)
 ```
 
-Each entry of $B$ is centered at zero. For the top-left entry of $AB$, its two terms have absolute values bounded by $(1.25+r)\,3h$ and $(0.25+r)\,h$. Their sum is at most $d=(4+h)h$ in absolute value because $r=h/4$. For the off-diagonal entries the analogous bound is $e=(2+h)h$. The resulting enclosure is
+For the top-left entry, the first row of $A$ is multiplied by the first column of $B$. Using the displayed decimals, the two largest products are $1.25\times0.002=0.0025$ and $0.25\times0.001=0.00025$. The upper bound is therefore about $0.00275$. Rounding the computed intervals **outward** to four decimal places gives
 
 ```math
-C=\begin{pmatrix}
-{[-d,d]} & {[-e,e]} \\
-{[-e,e]} & {[-d,d]}
-\end{pmatrix},\qquad
-d=\frac{4097}{1048576},\quad e=\frac{2049}{1048576}.
+\begin{pmatrix}
+{[-0.0028,0.0028]} & {[-0.0018,0.0018]} \\
+{[-0.0018,0.0018]} & {[-0.0028,0.0028]}
+\end{pmatrix}.
 ```
 
-The widest output interval has width $2d<0.00782$. The [TOML input and result](examples/square-product.toml) reproduce the same Lean file.
+Lean verifies the original binary64 endpoints produced by Julia. The [TOML example](examples/square-product.toml) stores those same endpoints and generates the same proof.
 
 ### The generated proof file
 
-`SquareProduct.lean` records eight scalar product bounds and four output intervals. Rows are split across lines below for readability. The theorem says that for every real matrix in the input family `inputA` and every real matrix in `inputB`, each entry of their product lies in the corresponding output interval. [Complete generated file](examples/SquareProduct.lean)
+`SquareProduct.lean` records eight scalar product bounds and four output intervals. The theorem says that for every real matrix in the input family `inputA` and every real matrix in `inputB`, each entry of their product lies in the corresponding output interval. [Complete generated file](examples/SquareProduct.lean)
 
 ```lean
-def output : Boxes 2 2 :=
-  ![![⟨(-4097 / 1048576), (4097 / 1048576)⟩, ⟨(-2049 / 1048576), (2049 / 1048576)⟩],
-    ![⟨(-2049 / 1048576), (2049 / 1048576)⟩, ⟨(-4097 / 1048576), (4097 / 1048576)⟩]]
 theorem result (A : Family inputA) (B : Family inputB) :
     Encloses output (A.val * B.val) :=
   enclosed_mul termBounds (by decide +kernel) A B
@@ -93,21 +83,19 @@ lake env lean -DwarningAsError=true -o SquareProduct.olean SquareProduct.lean
 This sum illustrates the three steps with a second example. In each matrix, `infsup(lo, hi)` gives one entry its lower and upper endpoints. [INTLAB interval arithmetic](https://www.tuhh.de/ti3/rump/intlab/demos/html/dintval.html)
 
 ```matlab
-h = 1/1024;
-r = h/2;
-A = [infsup(1.5-r, 1.5+r), infsup(2.5-r, 2.5+r);
-     infsup(3.5-r, 3.5+r), infsup(4.5-r, 4.5+r)];
-B = [infsup(-h, h),        infsup(0.5-r, 0.5+r);
-     infsup(1.5-r, 1.5+r), infsup(3-h, 3+h)];
+A = [infsup(1.5, 1.501), infsup(2.5, 2.501);
+     infsup(3.5, 3.501), infsup(4.5, 4.501)];
+B = [infsup(-0.001, 0),  infsup(0.499, 0.5);
+     infsup(1.499, 1.5), infsup(2.999, 3)];
 C = A + B;
 ```
 
-With $s=r+h=3h/2$, the candidate output is
+The resulting endpoints, shown to three decimal places, are
 
 ```math
-C=\begin{pmatrix}
-{[1.5-s,1.5+s]} & {[3-h,3+h]} \\
-{[5-h,5+h]} & {[7.5-s,7.5+s]}
+C\approx\begin{pmatrix}
+{[1.499,1.501]} & {[2.999,3.001]} \\
+{[4.999,5.001]} & {[7.499,7.501]}
 \end{pmatrix}.
 ```
 
@@ -115,19 +103,9 @@ To export these three matrices, run `addpath('interop/intlab', 'examples'); intl
 
 ### 2. Translate the result into a Lean proposition
 
-The generated file records the three interval matrices as pairs of exact rational endpoints. The proposition in the `#check` line is the **type of the generated theorem**.
+The generated file defines `inputA`, `inputB` and `output` using the exact stored endpoints. The **type of the generated theorem** is
 
 ```lean
-def inputA : Boxes 2 2 :=
-  ![![⟨(3071 / 2048), (3073 / 2048)⟩, ⟨(5119 / 2048), (5121 / 2048)⟩],
-    ![⟨(7167 / 2048), (7169 / 2048)⟩, ⟨(9215 / 2048), (9217 / 2048)⟩]]
-def inputB : Boxes 2 2 :=
-  ![![⟨(-1 / 1024), (1 / 1024)⟩, ⟨(1023 / 2048), (1025 / 2048)⟩],
-    ![⟨(3071 / 2048), (3073 / 2048)⟩, ⟨(3071 / 1024), (3073 / 1024)⟩]]
-def output : Boxes 2 2 :=
-  ![![⟨(3069 / 2048), (3075 / 2048)⟩, ⟨(3071 / 1024), (3073 / 1024)⟩],
-    ![⟨(5119 / 1024), (5121 / 1024)⟩, ⟨(15357 / 2048), (15363 / 2048)⟩]]
-
 #check ∀ (A : Family inputA) (B : Family inputB),
   Encloses output (A.val + B.val)
 ```
@@ -144,7 +122,7 @@ theorem result (A : Family inputA) (B : Family inputB) :
   enclosed_add (by decide +kernel) A B
 ```
 
-The lemma `enclosed_add` reduces the claim to two rational inequalities per entry. For the top-left entry, adding $[-h,h]$ to $[1.5-r,1.5+r]$ gives $[1.5-s,1.5+s]$ because $s=r+h$. The term produced by `by decide +kernel` proves all eight inequalities. **The Lean kernel checks the complete proof term** against the proposition in step 2. [Addition lemma](Intval2Lean/Matrix.lean)
+The lemma `enclosed_add` reduces the claim to two rational inequalities per entry. For the top-left entry, it checks that the proposed lower endpoint is at most the sum of the stored lower endpoints, and the proposed upper endpoint is at least the sum of the stored upper endpoints. The term produced by `by decide +kernel` proves all eight inequalities. **The Lean kernel checks the complete proof term** against the proposition in step 2. [Addition lemma](Intval2Lean/Matrix.lean)
 
 <details>
 <summary>The proof term printed by Lean</summary>
@@ -167,12 +145,12 @@ julia --project=. bin/intval2lean.jl check square-sum.toml SquareSum.lean
 
 ## Why proof checking can be fast
 
-- **Supply the bounds on each term of a dot product.** Julia has already chosen the two intervals for the top-left entry of the example. The two Lean examples below read them from the certificate (indices start at zero). In the product theorem, `by decide +kernel` checks the endpoint inequalities, and the precompiled lemma `enclosed_mul` lifts them to all admissible real matrices. [Dot-product checks](Intval2Lean/Matrix.lean)
+- **Supply the bounds on each term of a dot product.** Julia has already chosen the two intervals for the top-left entry of the example. The two Lean examples below check their upper endpoints against the entries of the first column of the right factor (indices start at zero). In the product theorem, `by decide +kernel` checks the endpoint inequalities, and the precompiled lemma `enclosed_mul` lifts them to all admissible real matrices. [Dot-product checks](Intval2Lean/Matrix.lean)
 
   ```lean
   -- Inside the namespace of the generated SquareProduct certificate
-  example : termBounds 0 0 0 = ⟨-15363 / 4194304, 15363 / 4194304⟩ := by decide +kernel
-  example : termBounds 0 0 1 = ⟨-1025 / 4194304, 1025 / 4194304⟩ := by decide +kernel
+  example : (termBounds 0 0 0).hi = 1.25 * (inputB 0 0).hi := by decide +kernel
+  example : (termBounds 0 0 1).hi = 0.25 * (inputB 1 0).hi := by decide +kernel
   ```
 
 - **Check a repeated interval block once.** In this product, every term of every dot product lies in $[2,6]$. Each dot product has exactly $n$ terms, so the same proof gives $[2n,6n]$ for every output entry. `UniformMatrix` stores the interval and dimensions, and the Lean lemma `mul_fill` proves the bound for the whole block. [Block product proof](Intval2Lean/Quad.lean)

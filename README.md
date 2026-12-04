@@ -1,6 +1,25 @@
 # Intval2Lean
 
-Intval2Lean turns numerical enclosures from INTLAB, kv, IntervalArithmetic.jl and other libraries into Lean 4 theorems about Mathlib objects. The caller supplies the inputs, the operation and the proposed result. Julia constructs a proof. Lean independently checks it against the exact input and output bounds.
+Intval2Lean is a Julia library for using numerical bounds as lemmas in Lean 4 proofs. Our initial design called for implementing floating-point interval arithmetic in Lean and running the numerical algorithm there. For a large matrix, that would require Lean to carry out the entire computation, including its rounding steps. Intval2Lean lets an external library do the numerical work and gives Lean a proof to check.
+
+1. **Compute a candidate.** Use INTLAB, kv, IntervalArithmetic.jl or another library. For example, take two copies of the matrix `[1 2; 3 4]`, treating each entry as a point interval. Interval addition returns `[2 4; 6 8]`.
+2. **Translate the result into a proposition.** Intval2Lean records the input and output intervals with exact rational endpoints. The claim is that for every pair of real matrices in the input intervals, each entry of their sum lies in its stated output interval. Since the intervals here are singletons, this says exactly
+
+   ```math
+   \begin{pmatrix}1&2\\3&4\end{pmatrix}
+   +\begin{pmatrix}1&2\\3&4\end{pmatrix}
+   =\begin{pmatrix}2&4\\6&8\end{pmatrix}.
+   ```
+
+3. **Generate and check the proof.** Julia uses the precomputed bounds to build a Lean proof. For a sum, it applies the library lemma `enclosed_add` for Mathlib matrices. If the input intervals are $[a,b]$ and $[c,d]$ and the proposed output is $[l,u]$, the kernel checks $l\le a+c$ and $b+d\le u$ at each entry. Its two checks for the top-left entry are $2\le 1+1$ and $1+1\le 2$. [Generated proof for this sum](examples/SquareSum.lean)
+
+   ```lean
+   theorem result (A : Family inputA) (B : Family inputB) :
+       Encloses output (A.val + B.val) :=
+     enclosed_add (by decide +kernel) A B
+   ```
+
+The resulting `.lean` file can be imported into a larger proof once Lean has checked it. The external computation supplies candidates and witnesses only. Even when their endpoints come from floating-point arithmetic, Lean checks the exact stored values.
 
 [Operation reference](docs/operations.md) · [Worked examples and benchmarks](docs/guide.md) · [Slides (PDF)](docs/slides/intval2lean.pdf)
 
@@ -60,14 +79,16 @@ lake env lean -DwarningAsError=true -o SquareProduct.olean SquareProduct.lean
 
 ### Why proof checking can be fast
 
-Julia supplies the term bounds in advance. For the bottom-right entry it supplies $[2,2]$ for $2\cdot1$ and $[6,8]$ for $y\cdot2$. Lean checks both against the input endpoints and checks that $[2+6,2+8]$ lies in $[8,10]$. In the proof above, `by decide +kernel` checks these finite rational conditions for all four entries. The precompiled lemma `enclosed_mul` then gives the conclusion over the reals. [Exact checks and soundness proof](Intval2Lean/Matrix.lean)
+Julia supplies the term bounds in advance. For the bottom-right entry it supplies $[2,2]$ for $2\cdot1$ and $[6,8]$ for $y\cdot2$. Lean checks both against the input endpoints and checks that $[2+6,2+8]$ lies in $[8,10]$. Tightening the upper endpoint to 9 would require $2+8\le9$, so the check fails. The precompiled lemma `enclosed_mul` turns these finite checks into a theorem over the reals. [Exact checks and soundness proof](Intval2Lean/Matrix.lean)
+
+Repeated interval blocks can share one proof. If every term of a length-$n$ dot product belongs to $[l,u]$, its sum belongs to $[nl,nu]$. For a product of two constant interval blocks, Lean can apply this lemma once for the whole block, even though the real entries may vary independently. For sparse matrices, a zero block is handled by a single zero-product lemma. [Block product lemmas](Intval2Lean/Quad.lean)
 
 Larger products can use shorter proofs. For an exact integer product, Julia can encode each row as one integer in a sufficiently large base. Lean checks the packed row identities and the digit bounds that make them imply equality in every column. In a recorded benchmark on the same $12\times16$ by $16\times10$ input, the v0.3 certificate took **14.71 s** to check (35,824 bytes) and the v0.4 packed certificate took **2.19 s** (2,755 bytes). These are medians of three fresh Lean invocations per version with dependencies prebuilt, excluding Julia generation. [Packing lemma](Intval2Lean/RadixProduct.lean) · [Benchmark inputs and timings](docs/guide.md#version-04-replay-measurements)
 
 ## Scope and verification
 
 - **Matrix and scalar operations.** Check sums, products, right quotients, norms, determinants, interval functions and more. For a right quotient, the proof also establishes invertibility of every admissible divisor. [Operation signatures and hypotheses](docs/operations.md)
-- **Numbered eigenvalues.** For a real symmetric pencil $Av=\lambda Bv$, the certificate proves $B\succ0$ and encloses the requested eigenvalue in ascending order, counting multiplicity. For the ordinary problem take $B=I$. The guarantee covers every symmetric pair in the input boxes. [Worked three-dimensional pencil](docs/guide.md#certify-an-eigenvalue-by-number)
+- **Numbered eigenvalues.** For a real symmetric pencil $Av=\lambda Bv$ of order $n$, the certificate proves $B\succ0$. To enclose the $k$th eigenvalue in $[l,u]$, it suffices to prove that at most $k-1$ eigenvalues lie below $l$ and at most $n-k$ above $u$, counting multiplicity. On the dense path Julia supplies factors for the shifted matrices $A-lB$ and $uB-A$. Lean checks residual bounds and signs to establish the two counts for every symmetric pair in the input boxes. [Worked pencil and inertia argument](docs/guide.md#certify-an-eigenvalue-by-number)
 - **Exact inputs.** Finite binary64 endpoints denote their exact stored rational values. External libraries may propose bounds and witnesses using floating-point arithmetic. Lean checks the resulting proof, and the axiom audit permits only `propext`, `Classical.choice` and `Quot.sound`. A failed check leaves the claim unproved. [Verification details](docs/guide.md#how-verification-works)
 - **Large matrices.** Repeated blocks can share a single subproof. In one v0.4 run on a structured tridiagonal pencil of order 50,000, Julia generated the certificate in 2.510 s and Lean verified $\lambda_{25000}\in[1.499999,1.500001]$ in 2.835 s with prebuilt dependencies. [Matrix family, hardware and benchmark command](docs/guide.md#version-04-replay-measurements)
 
@@ -90,6 +111,6 @@ $ julia --project=. bin/intval2lean.jl check examples/square-product.toml Square
 'Intval2Lean.Generated.Case_SquareProduct.result' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
 
-Changing the bottom-right upper bound to 9 makes Lean reject the claim, since $y=4$ attains 10. For other input languages, see the [MATLAB/INTLAB and C++/kv examples](docs/guide.md#use-results-from-another-language). To use a verified theorem from another Lean file, see the [Mathlib client example](examples/mathlib.jl).
+For other input languages, see the [MATLAB/INTLAB and C++/kv examples](docs/guide.md#use-results-from-another-language). To use a verified theorem from another Lean file, see the [Mathlib client example](examples/mathlib.jl).
 
 Earlier releases used the name `Int2Lean`. Update Julia and Lean imports to `Intval2Lean` and regenerate certificates, or replay archived files at [the pre-rename revision](https://github.com/ryendo/Intval2Lean/tree/1f7a40e0eef857284e4cebcb52479abe51d4e187).

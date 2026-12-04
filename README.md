@@ -1,6 +1,6 @@
 # Intval2Lean
 
-<a id="benefits"></a>Intval2Lean is a Julia library that takes the inputs and proposed result of a verified numerical computation and writes a `.lean` file containing the corresponding theorem and proof. The Lean 4 kernel checks that the result follows from the inputs, so you can reuse the theorem as a lemma without trusting the numerical library.
+<a id="benefits"></a>Intval2Lean is a Julia library that takes the inputs and proposed result of a verified numerical computation and writes a `.lean` file containing the corresponding theorem and proof. The Lean 4 kernel checks that the result follows from the inputs, so you can reuse the theorem as a lemma without trusting the verified computation library.
 
 ## Getting started
 

@@ -2,19 +2,112 @@
 
 Intval2Lean is a Julia library that formalizes mathematical claims obtained from verified numerical computations and proves them again in Lean 4. It takes the inputs and result of a numerical operation and writes a `.lean` file containing the corresponding theorem and its proof.
 
-## How it works
-
 <a id="benefits"></a>
 
-**The checked theorem can be reused as a lemma in other Lean proofs.** Its validity is **independent of the numerical library’s correctness**. Here is the complete workflow for an interval matrix sum.
+**The checked theorem can be reused as a lemma in other Lean proofs.** Its validity is **independent of the numerical library’s correctness**.
+
+## Getting started
+
+Install Julia 1.10 or later in the 1.x series and [Elan](https://github.com/leanprover/elan). The repository pins Lean, Mathlib and LeanCert.
+
+```sh
+gh repo clone ryendo/Intval2Lean
+cd Intval2Lean
+julia --project=. -e 'using Pkg; Pkg.instantiate()'
+lake exe cache get
+lake build
+```
+
+From the repository root, verify the [square matrix product](examples/square-product.toml) and save its Lean proof.
+
+```console
+$ julia --project=. bin/intval2lean.jl check examples/square-product.toml SquareProduct.lean
+'Intval2Lean.Generated.Case_SquareProduct.result' depends on axioms: [propext, Classical.choice, Quot.sound]
+```
+
+The output lists the theorem’s axiom dependencies. The audit permits only the three shown above. [Axiom audit](Intval2Lean/Audit.lean)
+
+<details>
+<summary>Migrating from Int2Lean</summary>
+
+Update Julia and Lean imports to `Intval2Lean` and regenerate certificates, or replay archived files at [the pre-rename revision](https://github.com/ryendo/Intval2Lean/tree/1f7a40e0eef857284e4cebcb52479abe51d4e187).
+
+</details>
+
+## Example Usage: Verify an interval matrix product
+
+Multiply two $2\times2$ interval matrices. Each call to `infsup(lo, hi)` below is one closed real interval, and each matrix entry varies independently. Run this in MATLAB with INTLAB initialized.
+
+```matlab
+A = [infsup(1, 1.5), infsup(0, 0.5);
+     infsup(0, 0.5), infsup(1, 1.5)];
+B = [infsup(-3, 3), infsup(-1, 1);
+     infsup(-1, 1), infsup(-3, 3)];
+C = A * B;
+```
+
+To check the top-left entry by hand, multiply the first row of $A$ by the first column of $B$:
+
+```math
+[1,1.5]\,[-3,3] + [0,0.5]\,[-1,1]
+= [-4.5,4.5]+[-0.5,0.5]=[-5,5].
+```
+
+The four output intervals are
+
+```math
+C=\begin{pmatrix}
+{[-5,5]} & {[-3,3]} \\
+{[-3,3]} & {[-5,5]}
+\end{pmatrix}.
+```
+
+The following Julia session calculates the same intervals with IntervalArithmetic.jl and passes the proposed product to Intval2Lean. You can also replay the supplied inputs and bounds using the command in [Getting started](#getting-started). [Input and result in TOML](examples/square-product.toml)
+
+```julia
+using IntervalArithmetic, Intval2Lean
+
+A = [interval(1, 1.5) interval(0, 0.5);
+     interval(0, 0.5) interval(1, 1.5)]
+B = [interval(-3, 3) interval(-1, 1);
+     interval(-1, 1) interval(-3, 3)]
+C = A * B
+p = product_proof(A, B, C; name="SquareProduct")
+verify(p)
+write_lean("SquareProduct.lean", p)
+```
+
+### The generated proof file
+
+`SquareProduct.lean` records eight scalar product bounds and four output intervals. The theorem says that for every real matrix in the input family `inputA` and every real matrix in `inputB`, each entry of their product lies in the corresponding output interval. [Complete generated file](examples/SquareProduct.lean)
+
+```lean
+def output : Boxes 2 2 :=
+  ![![⟨(-5), 5⟩, ⟨(-3), 3⟩], ![⟨(-3), 3⟩, ⟨(-5), 5⟩]]
+theorem result (A : Family inputA) (B : Family inputB) :
+    Encloses output (A.val * B.val) :=
+  enclosed_mul termBounds (by decide +kernel) A B
+#intval2lean_check result
+#print axioms result
+```
+
+Compile the generated file into an importable Lean module with the following command. [Example of using a certificate in Mathlib](examples/mathlib.jl)
+
+```sh
+lake env lean -DwarningAsError=true -o SquareProduct.olean SquareProduct.lean
+```
+
+## How it works
 
 ### 1. Compute a candidate in INTLAB
 
-In MATLAB with INTLAB initialized, `infsup(L,U)` builds an interval matrix whose $(i,j)$ entry is $[L_{ij},U_{ij}]$. Every entry of both matrices below has positive width. [INTLAB interval arithmetic](https://www.tuhh.de/ti3/rump/intlab/demos/html/dintval.html)
+This sum illustrates the three steps with a second example. In each matrix, `infsup(lo, hi)` gives one entry its lower and upper endpoints. [INTLAB interval arithmetic](https://www.tuhh.de/ti3/rump/intlab/demos/html/dintval.html)
 
 ```matlab
-A = infsup([1 2; 3 4], [2 3; 4 5]);
-B = infsup([-1 0; 1 2], [1 1; 2 4]);
+A = [infsup(1, 2), infsup(2, 3);
+     infsup(3, 4), infsup(4, 5)];
+B = [infsup(-1, 1), infsup(0, 1);
+     infsup(1, 2),  infsup(2, 4)];
 C = A + B;
 ```
 
@@ -72,110 +165,61 @@ The generated helper `result._proof_1_1` proves the endpoint conditions for ever
 
 </details>
 
-After [installation](#getting-started), run the following command to check the claim exported in step 1 and write the proof file.
+Check the exported sum and save its proof from the repository root.
 
 ```sh
 julia --project=. bin/intval2lean.jl check square-sum.toml SquareSum.lean
 ```
 
-## Getting started
-
-Install Julia 1.10 or later in the 1.x series and [Elan](https://github.com/leanprover/elan). The repository pins Lean, Mathlib and LeanCert.
-
-```sh
-gh repo clone ryendo/Intval2Lean
-cd Intval2Lean
-julia --project=. -e 'using Pkg; Pkg.instantiate()'
-lake exe cache get
-lake build
-```
-
-From the repository root, verify the [square matrix product](examples/square-product.toml) and save its Lean proof.
-
-```console
-$ julia --project=. bin/intval2lean.jl check examples/square-product.toml SquareProduct.lean
-'Intval2Lean.Generated.Case_SquareProduct.result' depends on axioms: [propext, Classical.choice, Quot.sound]
-```
-
-The output lists the theorem’s axiom dependencies. The audit permits only the three shown above. [Axiom audit](Intval2Lean/Audit.lean)
-
-<details>
-<summary>Migrating from Int2Lean</summary>
-
-Update Julia and Lean imports to `Intval2Lean` and regenerate certificates, or replay archived files at [the pre-rename revision](https://github.com/ryendo/Intval2Lean/tree/1f7a40e0eef857284e4cebcb52479abe51d4e187).
-
-</details>
-
-## Verify an interval matrix product
-
-Let $x\in[1,2]$ and $y\in[3,4]$. Multiplying the two matrices gives
-
-```math
-A=\begin{pmatrix}x&1\\2&y\end{pmatrix},\qquad
-B=\begin{pmatrix}1&1\\1&2\end{pmatrix},\qquad
-AB=\begin{pmatrix}x+1&x+2\\2+y&2+2y\end{pmatrix}.
-```
-
-For every such $x,y$, each entry of $AB$ lies in the corresponding interval below. For example, the top-left entry is $x+1\in[2,3]$. The bottom-right entry is $2+2y\in[8,10]$ and reaches 10 when $y=4$.
-
-```math
-C=\begin{pmatrix}
-{[2,3]} & {[3,4]} \\
-{[5,6]} & {[8,10]}
-\end{pmatrix}.
-```
-
-In Julia, ordinary interval matrix multiplication produces the candidate $C$.
-
-```julia
-using IntervalArithmetic, Intval2Lean
-
-A = [interval(1, 2) interval(1)
-     interval(2)    interval(3, 4)]
-B = interval.([1 1; 1 2])
-answer = A * B                         # computed by IntervalArithmetic.jl
-p = product_proof(A, B, answer; name="SquareProduct")
-
-verify(p)                              # returns true after Lean checks the proof
-write_lean("SquareProduct.lean", p)
-```
-
-### The generated proof file
-
-`SquareProduct.lean` is a 21-line, 864-byte Lean source file. It imports `Intval2Lean.Matrix` and defines the exact rational intervals for the inputs (`inputA`, `inputB`), the eight scalar products (`termBounds`) and the four output entries (`output`). Its final theorem reads as follows. [Complete generated file](examples/SquareProduct.lean)
-
-```lean
-def output : Boxes 2 2 :=
-  ![![⟨2, 3⟩, ⟨3, 4⟩], ![⟨5, 6⟩, ⟨8, 10⟩]]
-theorem result (A : Family inputA) (B : Family inputB) :
-    Encloses output (A.val * B.val) :=
-  enclosed_mul termBounds (by decide +kernel) A B
-#intval2lean_check result
-#print axioms result
-```
-
-`Family inputA` means a real matrix with every entry in the corresponding input interval. The theorem therefore applies to every admissible pair of matrices.
-
-To compile the generated proof into an importable Lean module, run
-
-```sh
-lake env lean -DwarningAsError=true -o SquareProduct.olean SquareProduct.lean
-```
-
-For other input languages, see the [MATLAB/INTLAB and C++/kv examples](docs/guide.md#use-results-from-another-language). To use a verified theorem from another Lean file, see the [Mathlib client example](examples/mathlib.jl).
-
 ## Why proof checking can be fast
 
-Julia supplies the term bounds in advance. For the bottom-right entry it supplies $[2,2]$ for $2\cdot1$ and $[6,8]$ for $y\cdot2$. Lean checks both against the input endpoints and checks that $[2+6,2+8]$ lies in $[8,10]$. Tightening the upper endpoint to 9 would require $2+8\le9$, so the check fails. The precompiled lemma `enclosed_mul` turns these finite checks into a theorem over the reals. [Exact checks and soundness proof](Intval2Lean/Matrix.lean)
+- **Supply the bounds on each term of a dot product.** Julia has already chosen the two intervals for the top-left entry of the example. The two Lean examples below read them from the certificate (indices start at zero). In the product theorem, `by decide +kernel` checks the endpoint inequalities, and the precompiled lemma `enclosed_mul` lifts them to all admissible real matrices. [Dot-product checks](Intval2Lean/Matrix.lean)
 
-Repeated interval blocks can share one proof. If every term of a length-$n$ dot product belongs to $[l,u]$, its sum belongs to $[nl,nu]$. For a product of two constant interval blocks, Lean can apply this lemma once for the whole block, even though the real entries may vary independently. For sparse matrices, a zero block is handled by a single zero-product lemma. [Block product lemmas](Intval2Lean/Quad.lean)
+  ```lean
+  -- Inside the namespace of the generated SquareProduct certificate
+  example : termBounds 0 0 0 = ⟨-9 / 2, 9 / 2⟩ := by decide +kernel
+  example : termBounds 0 0 1 = ⟨-1 / 2, 1 / 2⟩ := by decide +kernel
+  ```
 
-Larger products can use shorter proofs. For an exact integer product, Julia can encode each row as one integer in a sufficiently large base. Lean checks the packed row identities and the digit bounds that make them imply equality in every column. In a recorded benchmark on the same $12\times16$ by $16\times10$ input, the v0.3 certificate took **14.71 s** to check (35,824 bytes) and the v0.4 packed certificate took **2.19 s** (2,755 bytes). These are medians of three fresh Lean invocations per version with dependencies prebuilt, excluding Julia generation. [Packing lemma](Intval2Lean/RadixProduct.lean) · [Benchmark inputs and timings](docs/guide.md#version-04-replay-measurements)
+- **Check a repeated interval block once.** In this product, every term of every dot product lies in $[2,6]$. Each dot product has exactly $n$ terms, so the same proof gives $[2n,6n]$ for every output entry. `UniformMatrix` stores the interval and dimensions, and the Lean lemma `mul_fill` proves the bound for the whole block. [Block product proof](Intval2Lean/Quad.lean)
+
+  ```julia
+  using Intval2Lean
+  n = 10_000
+  A = UniformMatrix(n, n, (1, 2))
+  B = UniformMatrix(n, n, (2, 3))
+  C = UniformMatrix(n, n, (2*n, 6*n))
+  verify(product_proof(A, B, C))
+  ```
+
+- **Check exact integer products one row at a time.** For point inputs, the `radix` backend packs a row into an integer. Lean verifies the packed identities and checks that each digit error has magnitude below the base. Together these facts imply equality in every column. [Packing lemma](Intval2Lean/RadixProduct.lean)
+
+  ```julia
+  L = [1 -2; 3 1]
+  R = [2 1; 1 -1]
+  P = [0 3; 7 2]
+  verify(product_proof(L, R, P; backend=:radix))
+  ```
+
+  On a recorded $12\times16$ by $16\times10$ point product, the v0.3 certificate took **14.71 s** (35,824 bytes) and the v0.4 packed certificate **2.19 s** (2,755 bytes). Times are medians of three fresh Lean processes with dependencies prebuilt, excluding Julia generation. [Benchmark inputs and timings](docs/guide.md#version-04-replay-measurements)
 
 ## Scope and verification
 
-- **Matrix and scalar operations.** Check sums, products, right quotients, norms, determinants, interval functions and more. For a right quotient, the proof also establishes invertibility of every admissible divisor. [Operation signatures and hypotheses](docs/operations.md)
-- **Numbered eigenvalues.** For a real symmetric pencil $Av=\lambda Bv$ of order $n$, the certificate proves $B\succ0$. To enclose the $k$th eigenvalue in $[l,u]$, it suffices to prove that at most $k-1$ eigenvalues lie below $l$ and at most $n-k$ above $u$, counting multiplicity. On the dense path Julia supplies factors for the shifted matrices $A-lB$ and $uB-A$. Lean checks residual bounds and signs to establish the two counts for every symmetric pair in the input boxes. [Worked pencil and inertia argument](docs/guide.md#certify-an-eigenvalue-by-number)
-- **Large matrices.** In one v0.4 run on a structured tridiagonal pencil of order 50,000, Julia generated the certificate in 2.510 s and Lean verified $\lambda_{25000}\in[1.499999,1.500001]$ in 2.835 s with prebuilt dependencies. [Matrix family, hardware and benchmark command](docs/guide.md#version-04-replay-measurements)
+| Feature | What Lean proves | Details |
+|---|---|---|
+| Interval geometry | Endpoint bounds, exact hulls and intersections, bisections and interval relations such as containment. | [Interval operations](docs/operations.md#interval-geometry) |
+| Scalar and entrywise arithmetic | Enclosures for real arithmetic, powers and elementary functions on their supported domains. Complex scalar arithmetic uses rectangular bounds. | [Scalar and entrywise operations](docs/operations.md#scalar-functions-and-entrywise-maps) |
+| Matrix and vector arithmetic | Entrywise enclosures for sums, differences, products, transposes, inner and outer products, and matrix–vector products. | [Matrix operations](docs/operations.md#vector-and-matrix-operations) |
+| Norms, reductions and determinants | Bounds on the Frobenius norm, induced 1-, 2- and infinity norms, sums, traces and determinants. | [Norms and reductions](docs/operations.md#vector-and-matrix-operations) |
+| Linear solves, inverses and right quotients | Invertibility and enclosures for the solution, inverse or right quotient. Condition-number certificates also check bounds on both induced norms. | [Solve and inverse certificates](docs/operations.md#vector-and-matrix-operations) |
+| Definiteness and spectra | Positive (semi)definiteness for symmetric members, real or complex spectral enclosures for real matrices, and separation of real eigenvalues in the supported $2\times2$ case. | [Spectral guarantees](docs/guide.md#matrix-arithmetic-and-spectral-guarantees) · [Definiteness](docs/operations.md#vector-and-matrix-operations) |
+| Numbered eigenvalues | The $k$th eigenvalue in ascending order, counting multiplicity, for symmetric matrices or symmetric definite pencils. For a pencil, the certificate also proves that the mass matrix is positive definite. | [Index and inertia checks](docs/operations.md#numbered-eigenvalues) |
+| Expressions and calculus | Bounds for supported expressions, polynomials, derivatives, gradients, Jacobians and definite integrals. A successful scalar root certificate proves existence and uniqueness in the supplied bracket. | [Analytic operations and domains](docs/operations.md#expressions-and-calculus) |
+
+For a structured tridiagonal pencil of order 50,000, one v0.4 run certified $\lambda_{25000}\in[1.499999,1.500001]$. Julia generated the certificate in 2.510 s and Lean checked it in 2.835 s with prebuilt dependencies. [Matrix family and reproduction command](docs/guide.md#version-04-replay-measurements)
 
 [Operation reference](docs/operations.md) · [Worked examples and benchmarks](docs/guide.md) · [Slides (PDF)](docs/slides/intval2lean.pdf)
+
+## License
+
+Copyright © 2026 Ryoki Endo. Intval2Lean’s Julia code, Lean formalizations, examples and documentation are licensed under the [Apache License 2.0](LICENSE). Third-party libraries retain their own licenses.

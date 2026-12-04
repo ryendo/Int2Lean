@@ -4,7 +4,7 @@ Run the commands below from the repository root after [installation](../README.m
 
 ## Use results from another language
 
-The MATLAB and C++ examples multiply a row by a column. Both export the inputs and the resulting interval $[-1,7]$ in the same TOML format as the [square product in the README](../README.md#verify-an-interval-matrix-product). [Row-by-column input and result](../examples/product.toml)
+The MATLAB and C++ examples multiply a row by a column. Both export the inputs and the resulting interval $[-1,7]$ in the same TOML format as the [square product in the README](../README.md#example-usage-verify-an-interval-matrix-product). [Row-by-column input and result](../examples/product.toml)
 
 **MATLAB with INTLAB.** From the repository root in an initialized INTLAB session, run the following. The same example works in GNU Octave with its interval package loaded (`pkg load interval`).
 

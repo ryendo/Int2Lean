@@ -13,7 +13,7 @@ addpath('interop/intlab', 'examples')
 intlab_product('product.toml')
 ```
 
-Then run `julia --project=. bin/intval2lean.jl check product.toml Product.lean`. To export your own matrices, write the claim header and call `intval2lean_write_value(fid, A)` under the corresponding table. Use `intval2lean_write_value(fid, bracket, 'interval')` for a scalar bound such as an eigenvalue enclosure. [Example](../examples/intlab_product.m) · [MATLAB writer](../interop/intlab/intval2lean_write_value.m)
+Then run `julia --project=. bin/intval2lean.jl check product.toml Product.lean`. To export your own product, call `intval2lean_write_product('product.toml', A, B, C, 'Product')` with the inputs and proposed enclosure. For other operations, write each table with `intval2lean_write_value`. Use its `'interval'` layout for a scalar bound such as an eigenvalue enclosure. [Product example](../examples/intlab_product.m) · [MATLAB writer](../interop/intlab/intval2lean_write_value.m)
 
 **C++ with kv.** With Boost headers installed, set `KV_ROOT` to the directory containing `kv/interval.hpp`. Build the example and pipe its output directly into the verifier.
 

@@ -1,6 +1,8 @@
 import Intval2Lean.Division
 import Intval2Lean.Spectrum
 import Intval2Lean.Quad
+import Intval2Lean.TiledProduct
+import Intval2Lean.NonnegativeProduct
 import Intval2Lean.Diagonal
 import Intval2Lean.SparseSpectrum
 import Intval2Lean.Residual
@@ -9,6 +11,7 @@ import Intval2Lean.GlobalSpectrum
 import Intval2Lean.Geometry
 import Intval2Lean.Determinant
 import Intval2Lean.Positivity
+import Intval2Lean.Dominance
 import Intval2Lean.Complex
 import Intval2Lean.Trig
 import Intval2Lean.Calculus

@@ -14,6 +14,8 @@ function validproof!(b,x)
         a=b.nodes[x]
         body = if a.value===nothing
             "join_valid "*join([last(validproof!(b,k)) for k in a.children]," ")
+        elseif a.value.lo == a.value.hi
+            "fun _ _ => le_rfl"
         else
             "fun _ _ => (by decide +kernel : $(rat(a.value.lo)) ≤ ($(rat(a.value.hi)) : ℚ))"
         end

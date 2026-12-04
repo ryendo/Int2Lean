@@ -1,4 +1,4 @@
-import Intval2Lean.Elementary
+import Intval2Lean.Scalar
 
 namespace Intval2Lean.Box
 

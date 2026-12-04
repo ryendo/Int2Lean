@@ -4,6 +4,16 @@ import LeanCert.Engine.Eval.Extended
 namespace Intval2Lean.Functions
 open LeanCert.Core LeanCert.Engine
 
+theorem sin_unit {a s : Box} {x : ℝ} (_hx : a.Holds x)
+    (ok : s.lo ≤ -1 ∧ 1 ≤ s.hi) : s.Holds (Real.sin x) :=
+  Box.narrow (a:=⟨-1,1⟩) (by
+    simpa [Box.Holds] using (And.intro (Real.neg_one_le_sin x) (Real.sin_le_one x))) ok
+
+theorem cos_unit {a s : Box} {x : ℝ} (_hx : a.Holds x)
+    (ok : s.lo ≤ -1 ∧ 1 ≤ s.hi) : s.Holds (Real.cos x) :=
+  Box.narrow (a:=⟨-1,1⟩) (by
+    simpa [Box.Holds] using (And.intro (Real.neg_one_le_cos x) (Real.cos_le_one x))) ok
+
 def covered (e : Expr) (ρ : IntervalEnv) (depth : Nat) (s : Box) : Bool :=
   match evalIntervalTightChecked e ρ ⟨depth⟩ with
   | .ok b => decide (s.lo ≤ b.lo ∧ b.hi ≤ s.hi)

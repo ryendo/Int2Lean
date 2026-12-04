@@ -52,15 +52,26 @@ end
 
 function expression_header(io,name,mod,expr,inputs,depth)
     checked_name(name); depth isa Integer && depth>=0 || throw(ArgumentError("Taylor depth must be nonnegative"))
-    vars=collect(keys(inputs)); domains=Tuple{Symbol,String}[]
-    ast=expression_ast(expr,vars,domains)
     println(io,"import Intval2Lean.$mod\n\nnamespace Intval2Lean.Generated.Case_$name\nopen LeanCert.Core LeanCert.Engine Intval2Lean.Functions")
-    println(io,"def formula : LeanCert.Core.Expr := $ast")
-    intervals=asbounds.(collect(values(inputs)))
-    entries=["⟨$(rat(b.lo)), $(rat(b.hi)), by decide +kernel⟩" for b in intervals]
-    println(io,"def inputs : IntervalEnv := fun i => ((#[",join(entries,", "),"] : Array IntervalRat)[i]?).getD ⟨0,0,by decide⟩")
+    expression_env(io,inputs)
+    expression_formula(io,"formula",expr,inputs,depth)
+end
+
+function expression_env(io,inputs)
+    entries = map(values(inputs)) do x
+        b = asbounds(x)
+        valid = b.lo == b.hi ? "le_rfl" : "by decide +kernel"
+        "⟨$(rat(b.lo)), $(rat(b.hi)), $valid⟩"
+    end
+    println(io,"def inputs : IntervalEnv := fun i => ((#[",join(entries,", "),"] : Array IntervalRat)[i]?).getD ⟨0,0,le_rfl⟩")
+end
+
+function expression_formula(io,label,expr,inputs,depth)
+    domains = Tuple{Symbol,String}[]
+    ast = expression_ast(expr,collect(keys(inputs)),domains)
+    println(io,"def $label : LeanCert.Core.Expr := $ast")
     for (i,(kind,arg)) in enumerate(unique(domains))
-        println(io,"private theorem domain$i : domainOK .$kind $arg inputs $depth := by decide +kernel")
+        println(io,"private theorem $(label)Domain$i : domainOK .$kind $arg inputs $depth := by decide +kernel")
     end
 end
 
@@ -91,29 +102,35 @@ jacobian_proof(exprs::AbstractVector,inputs::NamedTuple,result::AbstractMatrix;n
 function partials_proof(exprs,inputs,result,name,depth,gradient)
     size(result)==(length(exprs),length(inputs)) && !isempty(result) || throw(DimensionMismatch("Jacobian shape must match expressions and variables"))
     checked_name(name)
-    ps=[derivative_proof(e,inputs,result[i,j];wrt=key,name="Partial",depth) for (i,e) in enumerate(exprs), (j,key) in enumerate(keys(inputs))]
+    depth isa Integer && depth>=0 || throw(ArgumentError("Taylor depth must be nonnegative"))
+    m,n=size(result)
     io=IOBuffer()
-    println(io,"import Intval2Lean.Calculus\n\nnamespace Intval2Lean.Generated.Case_$name\nopen LeanCert.Core LeanCert.Engine")
-    for (i,p) in enumerate(ps)
-        body=split(split(p.source,"namespace Intval2Lean.Generated.Case_Partial\n";limit=2)[2],"#print axioms result";limit=2)[1]
-        println(io,"namespace D$i\n",body,"end D$i")
+    println(io,"import Intval2Lean.Calculus\n\nnamespace Intval2Lean.Generated.Case_$name\nopen LeanCert.Core LeanCert.Engine Intval2Lean.Functions")
+    expression_env(io,inputs)
+    for (i,expr) in enumerate(exprs)
+        expression_formula(io,"formula$i",expr,inputs,depth)
     end
-    m,n=size(ps)
-    println(io,"def inputs := D1.inputs\ndef formulas : Fin $m → LeanCert.Core.Expr := ",vec(["D$i.formula" for i in 1:m]))
+    println(io,"def formulas : Fin $m → LeanCert.Core.Expr := ",vec(["formula$i" for i in 1:m]))
     boxes=boxmatrix(result)
     if gradient
-        println(io,"def output : Fin $n → Box := ",vec(lit.(Base.vec(boxes))))
-        println(io,"theorem result (x : Nat → ℝ) (hx : envMem x inputs) (j : Fin $n) :")
-        println(io,"    (output j).Holds (deriv (Expr.evalAlong D1.formula x j.val) (x j.val)) := by")
-        println(io,"  fin_cases j")
+        def(io,"output","Fin $n → Box",vec(lit.(Base.vec(boxes))))
+        binders="(j : Fin $n)"; expr="formula1"; box="output j"; indices="j"
     else
         boxesdef(io,"output",boxes)
-        println(io,"theorem result (x : Nat → ℝ) (hx : envMem x inputs) (i : Fin $m) (j : Fin $n) :")
-        println(io,"    (output i j).Holds (deriv (Expr.evalAlong (formulas i) x j.val) (x j.val)) := by")
-        println(io,m==1 ? "  fin_cases i; fin_cases j" : "  fin_cases i <;> fin_cases j")
+        binders="(i : Fin $m) (j : Fin $n)"; expr="(formulas i)"; box="output i j"; indices="i j"
     end
-    for i in 1:m,j in 1:n
-        println(io,"  · exact (D$((j-1)*m+i).result x hx).2")
+    println(io,"private theorem checked : ∀ $binders, derivativeCovered $expr inputs j.val $depth ($box) = true := by decide +kernel")
+    println(io,"theorem result (x : Nat → ℝ) (hx : envMem x inputs) $binders :")
+    println(io,"    ($box).Holds (deriv (Expr.evalAlong $expr x j.val) (x j.val)) := (partial_mem (checked $indices) hx).2")
+    ns="_root_.Intval2Lean.Generated.Case_$name"
+    # Preserve the component API, including differentiability, from older generated modules.
+    for j in 1:n,i in 1:m
+        k=(j-1)*m+i
+        at=gradient ? "$(j-1)" : "$(i-1) $(j-1)"
+        println(io,"abbrev D$k.inputs := $ns.inputs\nabbrev D$k.formula := $ns.formula$i\nabbrev D$k.output := $ns.output $at")
+        println(io,"theorem D$k.result (x : Nat → ℝ) (hx : envMem x inputs) :")
+        println(io,"    HasDerivAt (Expr.evalAlong formula$i x $(j-1)) (deriv (Expr.evalAlong formula$i x $(j-1)) (x $(j-1))) (x $(j-1)) ∧")
+        println(io,"    D$k.output.Holds (deriv (Expr.evalAlong formula$i x $(j-1)) (x $(j-1))) := partial_mem (checked $at) hx")
     end
     finish_artifact(io,gradient ? :gradient : :jacobian,gradient ? Base.vec(boxes) : boxes,name)
 end

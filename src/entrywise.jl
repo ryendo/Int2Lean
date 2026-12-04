@@ -47,6 +47,9 @@ function unary_function(op,p)
 end
 function unary_step(op,a,s,h,p,depth)
     haskey(INVERSE_FUNCS,op) && return inverse_trig_step(op,a,s,h,depth)
+    if op in (:sin,:cos) && s.lo <= -1 && s.hi >= 1
+        return "Functions.$(op)_unit (s:=$(lit(s))) $h (by decide +kernel)"
+    end
     op===:sinc && iszero(a) && return "Functions.sinc_zero (s:=$(lit(s))) $h (by decide +kernel)"
     scalar_domain(op,a)
     pars="(a:=$(lit(a))) (s:=$(lit(s)))"
@@ -112,7 +115,7 @@ function zipblocks!(b,op,x,y,s)
     end
 end
 function box_header(io,op,name)
-    mod=(haskey(INVERSE_FUNCS,op) || op in (:tan,:tanh,:sinc)) ? "Trig" : haskey(ELEMENTARY,op) ? "Functions" : "Elementary"
+    mod=(haskey(INVERSE_FUNCS,op) || op in (:tan,:tanh,:sinc)) ? "Trig" : haskey(ELEMENTARY,op) ? "Functions" : "Scalar"
     println(io,"import Intval2Lean.$mod\n\nnamespace Intval2Lean.Generated.Case_$name")
 end
 function finish_artifact(io,op,result,name)

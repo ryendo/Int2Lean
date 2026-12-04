@@ -51,6 +51,8 @@ verify(complex_proof(:abs, ComplexBox(3,4); result=5))
 | `indexed_eigen_proof(A,k,s; mass=B)` | The kth smallest real eigenvalue, with multiplicity, of a symmetric definite pencil. Omit `mass` for the ordinary problem. |
 | `eigen_proof(A,s)` | Real row-wise or global inclusion, 2×2 isolated real roots with `isolate=true`, or a global complex rectangle with `s::ComplexBox` for a real matrix |
 
+For a diagonal definiteness check, Lean checks the lower endpoint and validity of each distinct diagonal interval. For dense symmetric members, row dominance is sufficient when the off-diagonal magnitude sum fits below the diagonal lower bound, after subtracting the requested margin for strict positivity. Other dense cases use the rational LDL certificate. [Definiteness lemmas](../Intval2Lean/Dominance.lean)
+
 ### Numbered eigenvalues
 
 `indexed_eigen_proof(A,k,bracket; mass=nothing, method=:auto, name="indexedEigenvalue")`, `eigen_proof(A,bracket; index=k, mass=B)` and `formalize(:eigenindex,A,B; index=k,result=bracket)` accept an externally computed enclosure. The CLI uses `operation="eigenindex"`, a one-based integer `index`, `A`, an optional `B`, and an interval `result`. To use tridiagonal TOML storage set `format="symmetric_tridiagonal"` with arrays `diagonal` and `offdiagonal` of lengths n and n−1.

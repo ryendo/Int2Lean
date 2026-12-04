@@ -98,6 +98,11 @@ function matrix_formalize(op::Symbol, input::AbstractMatrix, others::AbstractMat
         throw(ArgumentError("a ResidualCertificate requires structured right division"))
     occursin(r"\A[A-Za-z][A-Za-z0-9_]*\z", name) || throw(ArgumentError("invalid theorem namespace"))
     backend in (:auto,:dense,:quad,:palette,:radix) || throw(ArgumentError("unknown backend $backend"))
+    if op === :mul && backend === :auto && isnothing(certificate) &&
+            all(M -> M isa TiledMatrix, (input,only(others),result))
+        proof = tiled_product_proof(input,only(others),result,name)
+        isnothing(proof) || return proof
+    end
     if backend===:radix || (op===:mul && backend===:auto && isnothing(certificate) &&
             all(M->M isa StridedMatrix,(input,only(others),result)) && big(size(input,1))*size(input,2)*size(result,2)>=256)
         op===:mul && isnothing(certificate) || throw(ArgumentError("the radix backend accepts point products without an explicit term witness"))
@@ -168,6 +173,9 @@ function matrix_formalize(op::Symbol, input::AbstractMatrix, others::AbstractMat
     end
     io = IOBuffer()
     mod = op === :eigpair ? "Spectrum" : op === :eigen ? "Range" : op === :rdiv ? "Division" : "Matrix"
+    nonnegative = op === :mul && backend === :auto && isnothing(certificate) &&
+        m*n*size(b,2) >= 64 && all(x -> x.lo >= 0, a) && all(x -> x.lo >= 0, b)
+    nonnegative && (mod = "NonnegativeProduct")
     println(io, "import Intval2Lean.", mod, "\n\nnamespace Intval2Lean.Generated.Case_", name)
     println(io, "set_option autoImplicit false\n")
     boxesdef(io, "inputA", a)
@@ -176,7 +184,13 @@ function matrix_formalize(op::Symbol, input::AbstractMatrix, others::AbstractMat
         boxesdef(io, "inputB", b)
         println(io, "theorem inputB_valid : Valid inputB := by decide +kernel")
     end
-    emit_operation(io, op, a, b, s, certificate)
+    if nonnegative
+        boxesdef(io,"output",s)
+        println(io,"theorem result (X : Family inputA) (Y : Family inputB) : Encloses output (X.val * Y.val) :=")
+        println(io,"  NonnegativeProduct.enclosed (by decide +kernel) (by decide +kernel) (by decide +kernel) X Y")
+    else
+        emit_operation(io, op, a, b, s, certificate)
+    end
     println(io, "#intval2lean_check result\n#print axioms result\nend Intval2Lean.Generated.Case_", name)
     Formalization(op, s, String(take!(io)))
 end

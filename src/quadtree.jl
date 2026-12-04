@@ -27,6 +27,30 @@ function Base.getindex(a::TiledMatrix,i::Int,j::Int)
     a.tile[mod1(i,size(a.tile,1)),mod1(j,size(a.tile,2))]
 end
 
+# For matching small periods, certify a single tile and count its inner copies.
+function tiled_product_proof(A::TiledMatrix, B::TiledMatrix, C::TiledMatrix, name)
+    m, n = size(A.tile)
+    p = size(B.tile,2)
+    size(A,2) == size(B,1) && size(C) == (size(A,1),size(B,2)) ||
+        throw(DimensionMismatch("incompatible matrix product shapes"))
+    size(B.tile,1) == n && size(C.tile) == (m,p) || return nothing
+    big(m)*n*p <= 256 || return nothing
+    rows, inner, cols = size(A,1)÷m, size(A,2)÷n, size(B,2)÷p
+    io = IOBuffer()
+    println(io,"import Intval2Lean.TiledProduct\n\nnamespace Intval2Lean.Generated.Case_$name\nopen Intval2Lean.TiledProduct")
+    boxesdef(io,"tileA",A.tile)
+    boxesdef(io,"tileB",B.tile)
+    boxesdef(io,"tileC",C.tile)
+    termsdef(io,"termBounds",terms(A.tile,B.tile))
+    println(io,"def inputA := repeatBoxes $rows $inner tileA\ndef inputB := repeatBoxes $inner $cols tileB")
+    println(io,"def output := repeatBoxes $rows $cols tileC")
+    println(io,"theorem inputA_valid : Valid inputA := valid (by decide +kernel : Valid tileA)")
+    println(io,"theorem inputB_valid : Valid inputB := valid (by decide +kernel : Valid tileB)")
+    println(io,"theorem result (X : Family inputA) (Y : Family inputB) : Encloses output (X.val * Y.val) :=")
+    println(io,"  enclosed (c:=tileC) termBounds (by decide +kernel) X Y")
+    finish_artifact(io,:mul,TiledMatrix(C.tile,rows,cols),name)
+end
+
 struct QuadNode
     m::Int
     n::Int
@@ -294,8 +318,11 @@ function quad_formalize(op,A,B,S,name)
     x,y,s=model!(b,A),model!(b,B),model!(b,S)
     if op===:mul
         w,h=productproof!(b,x,y)
-        _,inc=inclusion!(b,w,s)
-        body="$inc _ ($h _ _ A.property B.property)"
+        body="$h _ _ A.property B.property"
+        if w != s
+            _,inc=inclusion!(b,w,s)
+            body="$inc _ ($body)"
+        end
         sign="*"
     else
         _,h=entryproof!(b,op,x,y,s)

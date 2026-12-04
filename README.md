@@ -1,10 +1,10 @@
 # Intval2Lean
 
-<a id="benefits"></a>Intval2Lean is a Julia library that takes the inputs and proposed result of a verified numerical computation and writes a `.lean` file containing the corresponding theorem and proof. The Lean 4 kernel checks that the result follows from the inputs, so you can reuse the theorem as a lemma without trusting the verified computation library (e.g., INTLAB, kv, IntervalArithmetic.jl or GNU Octave’s interval package).
+<a id="benefits"></a>Intval2Lean is a Julia library that takes the inputs and proposed result of a verified numerical computation and writes a `.lean` file containing **the corresponding theorem and proof**. The **Lean 4 kernel** checks that the result follows from the inputs, so you can <ins>reuse the theorem as a lemma</ins> without trusting the verified computation library (e.g., INTLAB, kv, IntervalArithmetic.jl or GNU Octave’s interval package).
 
 ## Getting started
 
-Install Julia 1.10 or later in the 1.x series and [Elan](https://github.com/leanprover/elan). The repository pins Lean, Mathlib and LeanCert.
+Install **Julia 1.10 or later in the 1.x series** and [Elan](https://github.com/leanprover/elan). The repository pins Lean, Mathlib and LeanCert.
 
 ```sh
 gh repo clone ryendo/Intval2Lean
@@ -14,7 +14,7 @@ lake exe cache get
 lake build
 ```
 
-From the repository root, verify the [square matrix product](examples/square-product.toml) and save its Lean proof.
+**Verify your first certificate.** From the repository root, run the checker on the supplied interval matrix product. It saves the proof as `SquareProduct.lean`. [Example input](examples/square-product.toml)
 
 ```console
 $ julia --project=. bin/intval2lean.jl check examples/square-product.toml SquareProduct.lean
@@ -32,7 +32,7 @@ Update Julia and Lean imports to `Intval2Lean` and regenerate certificates, or r
 
 ## Example Usage: Verify an interval matrix product
 
-Let $A$, $B$ and $C$ be $2\times2$ interval matrices. Write $X\in A$ when the real matrix $X$ satisfies $X_{ij}\in A_{ij}$ for every $i,j$. IntervalArithmetic.jl proposes $C$. Intval2Lean proves that $C$ encloses **every** product of matrices from $A$ and $B$.
+Let $A$, $B$ and $C$ be $2\times2$ interval matrices. Write $X\in A$ when the real matrix $X$ satisfies $X_{ij}\in A_{ij}$ for every $i,j$. IntervalArithmetic.jl proposes $C$. **Intval2Lean proves that $C$ encloses every product $XY$** with $X\in A$ and $Y\in B$.
 
 ```math
 \forall X\in A,\quad \forall Y\in B,\quad
@@ -55,7 +55,7 @@ write_lean("SquareProduct.lean", p)
 
 ### The generated proof file
 
-This complete Lean file uses `grid d o` for a matrix with diagonal `d` and off-diagonal `o`. It gives names to repeated intervals and preserves every endpoint and witness in Julia’s output. [Original generated file](examples/SquareProduct.lean)
+The **complete Lean file** below uses `grid d o` for a matrix with diagonal `d` and off-diagonal `o`. It gives names to repeated intervals and preserves every endpoint and witness in Julia’s output. [Original generated file](examples/SquareProduct.lean)
 
 ```lean
 import Intval2Lean.Matrix
@@ -131,9 +131,11 @@ theorem square_product (X : Family inputA) (Y : Family inputB) :
 #intval2lean_check square_product
 ```
 
-In a downstream proof, `result X Y` gives the same enclosure directly. [Reusing a certificate in Mathlib](examples/mathlib.jl)
+**Reuse the theorem.** In a downstream proof, `result X Y` gives the enclosure directly. [Reusing a certificate in Mathlib](examples/mathlib.jl)
 
 ## Why proof checking can be fast
+
+Each operation uses a proof designed for **fast verification by the Lean kernel**. For example, an interval matrix product can use bounds on individual dot products, monotonicity for nonnegative entries, or one proof for a repeating block. Julia prepares the witnesses. The kernel checks exact endpoint inequalities and the application of a previously proved matrix lemma.
 
 - **Precompute the witness for each dot product.** Julia supplies all eight term intervals for the $2\times2$ example. To prove `endpoints`, the kernel reduces their rational inequalities and the four sum enclosures to `true`. The precompiled lemma `enclosed_mul` then gives the claim for every admissible pair of real matrices. [Dot-product lemma](Intval2Lean/Matrix.lean)
 
@@ -146,11 +148,27 @@ In a downstream proof, `result X Y` gives the same enclosure directly. [Reusing 
     fun X Y => enclosed_mul termBounds endpoints X Y
   ```
 
+- **Use monotonicity for nonnegative dense inputs.** Once Lean checks $A^-_{ik},B^-_{kj}\ge0$, the lower and upper endpoint matrices suffice. It checks $C^-\le A^- B^-$ and $A^+ B^+\le C^+$ entrywise. No per-term interval has to be written into this certificate. [Nonnegative product lemma](Intval2Lean/NonnegativeProduct.lean)
+
+  ```lean
+  NonnegativeProduct.enclosed (by decide +kernel) (by decide +kernel) (by decide +kernel) X Y
+  ```
+
 - **Share one proof across a uniform block.** Suppose every entry of two $10{,}000\times10{,}000$ matrices lies in $[1,2]$ and $[2,3]$, respectively. The first endpoint proof below bounds a single product by $[2,6]$. The second checks that multiplying those bounds by $10{,}000$ gives $[20{,}000,60{,}000]$. The same two proofs cover all $10^8$ output entries. [Uniform-block lemma](Intval2Lean/Quad.lean)
 
   ```lean
   mul_fill ⟨1, 2⟩ ⟨2, 3⟩ ⟨2, 6⟩ ⟨20000, 60000⟩
     (by decide +kernel) (by decide +kernel)
+  ```
+
+- **Check one period of a tiled product.** If the inner dimension contains $r$ copies of the same tile, each term enclosure $T_{ijk}$ occurs $r$ times in the bound for an output entry. Lean checks the following inequalities for each tile position and uses the theorem `TiledProduct.enclosed` to extend them to the full matrix. Individual real entries may vary independently at every occurrence. [Periodic sum and product proof](Intval2Lean/TiledProduct.lean)
+
+  ```math
+  C^-_{ij} \le r\sum_k T^-_{ijk},\qquad r\sum_k T^+_{ijk} \le C^+_{ij}.
+  ```
+
+  ```lean
+  enclosed (c:=tileC) termBounds (by decide +kernel) X Y
   ```
 
 - **Pack exact integer rows.** In base $20$, the rows $(2,1)$ and $(1,-1)$ of the right factor have scores $22$ and $-19$. For the left row $(1,-2)$, Lean checks $22-2(-19)=60$, the score of the proposed row $(0,3)$. The digit bounds give $2\cdot3\cdot2+7=19<20$, so agreement of the row scores proves entrywise equality. The six proof arguments check the base bound, the three entry bounds, the right-hand scores and the row identities. [Packing lemma](Intval2Lean/RadixProduct.lean)
@@ -163,23 +181,34 @@ In a downstream proof, `result X Y` gives the same enclosure directly. [Reusing 
 
   For a $12\times16$ by $16\times10$ point product, the v0.3 certificate took **14.71 s** to check (35,824 bytes) and the v0.4 packed certificate took **2.19 s** (2,755 bytes). These are medians of three fresh Lean processes with dependencies prebuilt, excluding Julia generation. [Benchmark inputs and timings](docs/guide.md#version-04-replay-measurements)
 
+### Interval matrix product benchmarks
+
+| Input structure | Order of each factor | Proof file size | Lean verification |
+|---|---:|---:|---:|
+| Dense interval entries from the Julia example | 2 | 2,287 B | **1.74 s** |
+| Dense nonnegative intervals with varying endpoints | 6 | 2,131 B | **2.01 s** |
+| Periodic $2\times2$ tiles | 32,768 | 1,105 B | **1.65 s** |
+| One interval per factor, repeated at every entry | 50,000 | 948 B | **1.76 s** |
+
+For the uniform case, $X_{ij}\in[-1,2]$ and $Y_{ij}\in[3,4]$ give $(XY)_{ij}\in[-200{,}000,400{,}000]$. The two large cases compress repeated **interval bounds**. Their times depend on that structure. [Inputs, timing protocol and reproduction command](docs/benchmarks.md)
+
 ## Scope and verification
 
-| Feature | What Lean proves | Details |
+**Every input in the supplied boxes satisfies the stated conclusion.** Write $X\in A$ for entrywise membership. Timings are medians of three fresh Lean processes on one logical CPU with dependencies prebuilt. They include startup, imports and the axiom audit. Timing starts after Julia writes the certificate.
+
+| Feature | What Lean proves | Measured input · Lean verification |
 |---|---|---|
-| Interval geometry | Endpoint bounds, exact hulls and intersections, bisections and interval relations such as containment. | [Interval operations](docs/operations.md#interval-geometry) |
-| Scalar and entrywise arithmetic | Enclosures for real arithmetic, powers and elementary functions on their supported domains. Complex scalar arithmetic uses rectangular bounds. | [Scalar and entrywise operations](docs/operations.md#scalar-functions-and-entrywise-maps) |
-| Matrix and vector arithmetic | Entrywise enclosures for sums, differences, products, transposes, inner and outer products, and matrix–vector products. | [Matrix operations](docs/operations.md#vector-and-matrix-operations) |
-| Norms, reductions and determinants | Bounds on the Frobenius norm, induced 1-, 2- and infinity norms, sums, traces and determinants. | [Norms and reductions](docs/operations.md#vector-and-matrix-operations) |
-| Linear solves, inverses and right quotients | Invertibility and enclosures for the solution, inverse or right quotient. Condition-number certificates also check bounds on both induced norms. | [Solve and inverse certificates](docs/operations.md#vector-and-matrix-operations) |
-| Definiteness and spectra | Positive (semi)definiteness for symmetric members, real or complex spectral enclosures for real matrices, and separation of real eigenvalues in the supported $2\times2$ case. | [Spectral guarantees](docs/guide.md#matrix-arithmetic-and-spectral-guarantees) · [Definiteness](docs/operations.md#vector-and-matrix-operations) |
-| Numbered eigenvalues | The $k$th eigenvalue in ascending order, counting multiplicity, for symmetric matrices or symmetric definite pencils. For a pencil, the certificate also proves that the mass matrix is positive definite. | [Index and inertia checks](docs/operations.md#numbered-eigenvalues) |
-| Expressions and calculus | Bounds for supported expressions, polynomials, derivatives, gradients, Jacobians and definite integrals. A successful scalar root certificate proves existence and uniqueness in the supplied bracket. | [Analytic operations and domains](docs/operations.md#expressions-and-calculus) |
+| **Interval geometry** | $K=I\cap J$, $H=\operatorname{hull}(I,J)$, or $I=I_L\cup I_R$ for midpoint bisection. | Intersection of two scalar intervals · **1.65 s**. [Geometry](docs/operations.md#interval-geometry) |
+| **Scalar and entrywise arithmetic** | $f(x)\in J$ on the certified domain. Entrywise, $f(X_{ij})\in C_{ij}$. For a complex result $w$, $\Re w\in I_r$ and $\Im w\in I_i$. | Scalar sine · **2.44 s**. Entrywise square, uniform $50{,}000\times50{,}000$ · **1.96 s**. [Functions](docs/operations.md#scalar-functions-and-entrywise-maps) |
+| **Matrix and vector arithmetic** | $X+Y\in C$, $X-Y\in C$, $XY\in C$, $X^\mathsf{T}\in C$, $Xv\in C$, $uv^\mathsf{T}\in C$, or $u^\mathsf{T}v\in J$. | Product, $32{,}768\times32{,}768$ with repeated $2\times2$ tiles · **1.65 s**. [Matrix operations](docs/operations.md#vector-and-matrix-operations) |
+| **Norms, reductions and determinants** | $q(X)\in J$ for $q(X)=\lVert X\rVert_F$, $\lVert X\rVert_{p\to p}$ ($p=1,2,\infty$), $\sum_{i,j}X_{ij}$, $\operatorname{tr} X$, or $\det X$. | Frobenius norm, uniform order 50,000 · **2.19 s**. Determinant, bidiagonal order 32,768 · **2.30 s**. [Norms and reductions](docs/operations.md#vector-and-matrix-operations) |
+| **Linear solves, inverses and right quotients** | $\det X\ne0$ and $X^{-1}Y\in C$ for a solve, or $X^{-1}\in C$ for an inverse. For a right quotient, $\det Y\ne0$ and $XY^{-1}\in C$. Condition bounds certify $\kappa_p(X)=\lVert X\rVert_{p\to p}\lVert X^{-1}\rVert_{p\to p}\in J$. | Inverse, diagonal order 16,384 · **2.27 s**. Right quotient, uncertain bidiagonal divisor of the same order · **5.61 s**. [Linear systems](docs/operations.md#vector-and-matrix-operations) |
+| **Definiteness and spectra** | For symmetric $X$, $X\succeq0$ or $X\succ0$. Real and complex spectral enclosures give $\sigma_{\mathbb R}(X)\subseteq\bigcup_i J_i$ or $\sigma_{\mathbb C}(X)\subseteq R$. The $2\times2$ isolation checker proves $\lambda_1\in J_1$, $\lambda_2\in J_2$, and $\lambda_1<\lambda_2$. | Positive definiteness, interval diagonal order 50,000 · **2.46 s**. Spectral enclosure, sparse order 50,000 · **1.99 s**. [Spectral guarantees](docs/guide.md#matrix-arithmetic-and-spectral-guarantees) |
+| **Numbered eigenvalues** | For symmetric $X,Y$, $Y\succ0$ and $\ell\le\lambda_k(X,Y)\le u$, where the roots of $\det(X-tY)=0$ are sorted with multiplicity. The ordinary case uses $Y=I$. | Symmetric tridiagonal pencil, order 50,000, $k=25{,}000$ · **2.18 s**. [Index and inertia](docs/operations.md#numbered-eigenvalues) |
+| **Expressions and calculus** | $f(x)\in J$, $\partial_j f_i(x)\in C_{ij}$, $\int_a^b f(t)\,dt\in J$, or $\exists!\,x\in J,\ f(x)=0$. | Jacobian of four functions in four variables · **2.64 s**. Scalar integral, 16 subintervals · **2.98 s**. [Calculus](docs/operations.md#expressions-and-calculus) |
 
-For a structured tridiagonal pencil of order 50,000, one v0.4 run certified $\lambda_{25000}\in[1.499999,1.500001]$. Julia generated the certificate in 2.510 s and Lean checked it in 2.835 s with prebuilt dependencies. [Matrix family and reproduction command](docs/guide.md#version-04-replay-measurements)
-
-[Operation reference](docs/operations.md) · [Worked examples and benchmarks](docs/guide.md) · [Slides (PDF)](docs/slides/intval2lean.pdf)
+[Full benchmarks and reproducible inputs](docs/benchmarks.md) · [Operation reference](docs/operations.md) · [Slides (PDF)](docs/slides/intval2lean.pdf)
 
 ## License
 
-Copyright © 2026 Ryoki Endo. Intval2Lean’s Julia code, Lean formalizations, examples and documentation are licensed under the [Apache License 2.0](LICENSE). Third-party libraries retain their own licenses.
+Copyright © 2026 Ryoki Endo. Intval2Lean’s Julia code, Lean formalizations, examples and documentation are licensed under the [Apache License 2.0](LICENSE).

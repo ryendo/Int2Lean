@@ -1,4 +1,4 @@
-import Intval2Lean.Elementary
+import Intval2Lean.Scalar
 import Mathlib.Analysis.Complex.Norm
 
 namespace Intval2Lean

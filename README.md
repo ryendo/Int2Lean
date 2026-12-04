@@ -1,15 +1,22 @@
 # Intval2Lean
 
-Intval2Lean is a Julia library for using numerical bounds as lemmas in Lean 4 proofs. Our initial design called for implementing floating-point interval arithmetic in Lean and running the numerical algorithm there. For a large matrix, that would require Lean to carry out the entire computation, including its rounding steps. Intval2Lean lets an external library do the numerical work and gives Lean a proof to check.
+## Benefits
 
-1. **Compute a candidate.** Use INTLAB, kv, IntervalArithmetic.jl or another library. For example, take two copies of the matrix `[1 2; 3 4]`, treating each entry as a point interval. Interval addition returns `[2 4; 6 8]`.
+- **Reuse verified numerical results in Lean proofs.** Intval2Lean turns a numerical bound into a Mathlib theorem. Once Lean has checked the proof, you can import the theorem as a lemma in other Lean 4 developments.
+- **The theorem is independent of the numerical library’s correctness.** INTLAB, kv, IntervalArithmetic.jl or another solver proposes the bound. Lean’s kernel independently checks a proof that the bound holds for the exact inputs you supplied.
+
+## How it works
+
+Our initial design called for implementing floating-point interval arithmetic in Lean and running the numerical algorithm there. For a large matrix, that would require Lean to carry out the entire computation, including its rounding steps. Intval2Lean uses Julia to construct a proof from the numerical library’s preliminary calculations.
+
+1. **Compute a candidate.** For example, take two copies of the matrix `[1 2; 3 4]`, treating each entry as a point interval. Interval addition returns `[2 4; 6 8]`.
 2. **Translate the result into a proposition.** Intval2Lean records the input and output intervals with exact rational endpoints. The claim is that for every pair of real matrices in the input intervals, each entry of their sum lies in its stated output interval. Since the intervals here are singletons, this says exactly
 
-   ```math
-   \begin{pmatrix}1&2\\3&4\end{pmatrix}
-   +\begin{pmatrix}1&2\\3&4\end{pmatrix}
-   =\begin{pmatrix}2&4\\6&8\end{pmatrix}.
-   ```
+```math
+\begin{pmatrix}1&2\\3&4\end{pmatrix}
++\begin{pmatrix}1&2\\3&4\end{pmatrix}
+=\begin{pmatrix}2&4\\6&8\end{pmatrix}.
+```
 
 3. **Generate and check the proof.** Julia uses the precomputed bounds to build a Lean proof. For a sum, it applies the library lemma `enclosed_add` for Mathlib matrices. If the input intervals are $[a,b]$ and $[c,d]$ and the proposed output is $[l,u]$, the kernel checks $l\le a+c$ and $b+d\le u$ at each entry. Its two checks for the top-left entry are $2\le 1+1$ and $1+1\le 2$. [Generated proof for this sum](examples/SquareSum.lean)
 
@@ -19,7 +26,7 @@ Intval2Lean is a Julia library for using numerical bounds as lemmas in Lean 4 pr
      enclosed_add (by decide +kernel) A B
    ```
 
-The resulting `.lean` file can be imported into a larger proof once Lean has checked it. The external computation supplies candidates and witnesses only. Even when their endpoints come from floating-point arithmetic, Lean checks the exact stored values.
+When endpoints are floating-point numbers, Intval2Lean translates their stored binary values into exact rationals for Lean to check.
 
 [Operation reference](docs/operations.md) · [Worked examples and benchmarks](docs/guide.md) · [Slides (PDF)](docs/slides/intval2lean.pdf)
 

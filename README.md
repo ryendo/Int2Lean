@@ -1,27 +1,82 @@
 # Intval2Lean
 
+Intval2Lean is a Julia library that formalizes mathematical claims obtained from verified numerical computations and proves them again in Lean 4. It takes the inputs and result of a numerical operation and writes a `.lean` file containing the corresponding theorem and its proof.
+
 ## How it works
 
 <a id="benefits"></a>
 
-Intval2Lean is a Julia library for turning bounds from INTLAB, kv, IntervalArithmetic.jl and other numerical libraries into **lemmas you can reuse in Lean 4 proofs**. **The theorem is independent of the numerical library’s correctness** because Lean’s kernel checks a proof of the bound for the exact inputs you supplied.
+**The checked theorem can be reused as a lemma in other Lean proofs.** Its validity is **independent of the numerical library’s correctness**. Here is the complete workflow for an interval matrix sum.
 
-1. **Compute a candidate in an external library.** Take two copies of the matrix `[1 2; 3 4]`, treating each entry as a point interval. Interval addition returns `[2 4; 6 8]`.
-2. **Translate the result into a Lean proposition.** Intval2Lean represents every endpoint as a rational number, preserving the stored value of each floating-point input. The claim is that for every pair of real matrices in the input intervals, each entry of their sum lies in its stated output interval. Since the intervals here are singletons, this says exactly
+### 1. Compute a candidate in INTLAB
 
-```math
-\begin{pmatrix}1&2\\3&4\end{pmatrix}
-+\begin{pmatrix}1&2\\3&4\end{pmatrix}
-=\begin{pmatrix}2&4\\6&8\end{pmatrix}.
+In MATLAB with INTLAB initialized, `infsup(L,U)` builds an interval matrix whose $(i,j)$ entry is $[L_{ij},U_{ij}]$. Every entry of both matrices below has positive width. [INTLAB interval arithmetic](https://www.tuhh.de/ti3/rump/intlab/demos/html/dintval.html)
+
+```matlab
+A = infsup([1 2; 3 4], [2 3; 4 5]);
+B = infsup([-1 0; 1 2], [1 1; 2 4]);
+C = A + B;
 ```
 
-3. **Generate and check the proof.** Intval2Lean uses the precomputed bounds to construct a proof with Mathlib. For a sum, it applies the lemma `enclosed_add`. If the input intervals are $[a,b]$ and $[c,d]$ and the proposed output is $[l,u]$, the kernel checks $l\le a+c$ and $b+d\le u$ at each entry. Its two checks for the top-left entry are $2\le 1+1$ and $1+1\le 2$. [Generated proof for this sum](examples/SquareSum.lean)
+The candidate output is
 
-   ```lean
-   theorem result (A : Family inputA) (B : Family inputB) :
-       Encloses output (A.val + B.val) :=
-     enclosed_add (by decide +kernel) A B
-   ```
+```math
+C=\begin{pmatrix}
+{[0,3]} & {[2,4]} \\
+{[4,6]} & {[6,9]}
+\end{pmatrix}.
+```
+
+To export these three matrices, run `addpath('interop/intlab', 'examples'); intlab_sum('square-sum.toml');` from the repository root in MATLAB. [Runnable INTLAB example](examples/intlab_sum.m)
+
+### 2. Translate the result into a Lean proposition
+
+The generated file records the three interval matrices as pairs of exact rational endpoints. The proposition in the `#check` line is the **type of the generated theorem**.
+
+```lean
+def inputA : Boxes 2 2 :=
+  ![![⟨1, 2⟩, ⟨2, 3⟩], ![⟨3, 4⟩, ⟨4, 5⟩]]
+def inputB : Boxes 2 2 :=
+  ![![⟨(-1), 1⟩, ⟨0, 1⟩], ![⟨1, 2⟩, ⟨2, 4⟩]]
+def output : Boxes 2 2 :=
+  ![![⟨0, 3⟩, ⟨2, 4⟩], ![⟨4, 6⟩, ⟨6, 9⟩]]
+
+#check ∀ (A : Family inputA) (B : Family inputB),
+  Encloses output (A.val + B.val)
+```
+
+`Family inputA` consists of all real matrices whose entries lie in the intervals of `inputA`. The proposition says that for **every** such $A$ and $B$, each entry of their sum belongs to the corresponding interval of $C$. [Exact input and output definitions](examples/SquareSum.lean)
+
+### 3. Generate and check the proof
+
+Intval2Lean emits this declaration. The last line is the proof term for the matrices `A` and `B`.
+
+```lean
+theorem result (A : Family inputA) (B : Family inputB) :
+    Encloses output (A.val + B.val) :=
+  enclosed_add (by decide +kernel) A B
+```
+
+The lemma `enclosed_add` reduces the claim to two rational inequalities per entry. For the top-left entry, $[1,2]+[-1,1]\subseteq[0,3]$ requires $0\le 1+(-1)$ and $2+1\le 3$. The term produced by `by decide +kernel` proves all eight inequalities. **The Lean kernel checks the complete proof term** against the proposition in step 2. [Addition lemma](Intval2Lean/Matrix.lean)
+
+<details>
+<summary>The proof term printed by Lean</summary>
+
+With `set_option pp.proofs true`, Lean prints the body of `result` as
+
+```lean
+fun A B => enclosed_add result._proof_1_1 A B
+```
+
+The generated helper `result._proof_1_1` proves the endpoint conditions for every pair of indices. Its printed body is `of_decide_eq_true (id (Eq.refl true))` because the decision procedure for these bounds reduces to `true`.
+
+</details>
+
+After [installation](#getting-started), run the following command to check the claim exported in step 1 and write the proof file.
+
+```sh
+julia --project=. bin/intval2lean.jl check square-sum.toml SquareSum.lean
+```
 
 ## Getting started
 

@@ -74,11 +74,11 @@ $ julia --project=. bin/intval2lean.jl check examples/indexed-eigen.toml MiddleP
 'Intval2Lean.Generated.Case_MiddlePencilRoot.result' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
 
-The module audits both declarations and prints the dependency list for `result`. For repeated roots, the interval $[2,2]$ can certify either of the first two eigenvalues of $\operatorname{diag}(4,2,2)$. The third is 4. [TOML pencil](../examples/indexed-eigen.toml) · [Julia examples](../examples/indexed_eigen.jl) · [Operation guide](operations.md#numbered-eigenvalues)
+The module audits both declarations and prints the dependency list for `result`. For repeated roots, the interval $[2,2]$ can certify either of the first two eigenvalues of $\mathrm{diag}(4,2,2)$. The third is 4. [TOML pencil](../examples/indexed-eigen.toml) · [Julia examples](../examples/indexed_eigen.jl) · [Operation guide](operations.md#numbered-eigenvalues)
 
 ## Norms and Mathlib interoperability
 
-For $D=\operatorname{diag}(3,4)$ the two calls certify different exact values. The Frobenius norm is the square root of the sum of squared entries. The induced $2$-norm measures the greatest Euclidean stretch.
+For $D=\mathrm{diag}(3,4)$ the two calls certify different exact values. The Frobenius norm is the square root of the sum of squared entries. The induced $2$-norm measures the greatest Euclidean stretch.
 
 ```math
 \lVert D\rVert_{\mathrm F}=\sqrt{3^2+4^2}=5,\qquad

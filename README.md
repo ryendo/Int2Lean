@@ -148,7 +148,7 @@ Each operation uses a proof designed for **fast verification by the Lean kernel*
     fun X Y => enclosed_mul termBounds endpoints X Y
   ```
 
-- **Use monotonicity for nonnegative dense inputs.** Once Lean checks $ A^-_{ik},B^-_{kj}\ge 0 $, the lower and upper endpoint matrices suffice. It checks $C^-\le A^- B^-$ and $A^+ B^+\le C^+$ entrywise. No per-term interval has to be written into this certificate. [Nonnegative product lemma](Intval2Lean/NonnegativeProduct.lean)
+- **Use monotonicity for nonnegative dense inputs.** Once Lean checks $A^-_{ik},B^-_{kj}\geq 0$, the lower and upper endpoint matrices suffice. It checks $C^-\le A^- B^-$ and $A^+ B^+\le C^+$ entrywise. No per-term interval has to be written into this certificate. [Nonnegative product lemma](Intval2Lean/NonnegativeProduct.lean)
 
   ```lean
   NonnegativeProduct.enclosed (by decide +kernel) (by decide +kernel) (by decide +kernel) X Y

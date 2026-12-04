@@ -36,54 +36,43 @@ Update Julia and Lean imports to `Intval2Lean` and regenerate certificates, or r
 
 ## Example Usage: Verify an interval matrix product
 
-Multiply two $2\times2$ interval matrices. Each call to `infsup(lo, hi)` below is one closed real interval, and each matrix entry varies independently. Run this in MATLAB with INTLAB initialized.
-
-```matlab
-A = [infsup(1, 1.5), infsup(0, 0.5);
-     infsup(0, 0.5), infsup(1, 1.5)];
-B = [infsup(-3, 3), infsup(-1, 1);
-     infsup(-1, 1), infsup(-3, 3)];
-C = A * B;
-```
-
-To check the top-left entry by hand, multiply the first row of $A$ by the first column of $B$:
-
-```math
-[1,1.5]\,[-3,3] + [0,0.5]\,[-1,1]
-= [-4.5,4.5]+[-0.5,0.5]=[-5,5].
-```
-
-The four output intervals are
-
-```math
-C=\begin{pmatrix}
-{[-5,5]} & {[-3,3]} \\
-{[-3,3]} & {[-5,5]}
-\end{pmatrix}.
-```
-
-The following Julia session calculates the same intervals with IntervalArithmetic.jl and passes the proposed product to Intval2Lean. You can also replay the supplied inputs and bounds using the command in [Getting started](#getting-started). [Input and result in TOML](examples/square-product.toml)
+Start Julia with `julia --project=.` from the repository root. Each `interval(lo, hi)` below defines one matrix entry. With $h=1/1024$, the widest input interval has width $6h<0.006$. IntervalArithmetic.jl computes the product, then `verify` runs Lean on the proposed enclosure.
 
 ```julia
 using IntervalArithmetic, Intval2Lean
 
-A = [interval(1, 1.5) interval(0, 0.5);
-     interval(0, 0.5) interval(1, 1.5)]
-B = [interval(-3, 3) interval(-1, 1);
-     interval(-1, 1) interval(-3, 3)]
+h = 1/1024
+r = h/4
+A = [interval(1.25-r, 1.25+r) interval(0.25-r, 0.25+r);
+     interval(0.25-r, 0.25+r) interval(1.25-r, 1.25+r)]
+B = [interval(-3*h, 3*h) interval(-h, h);
+     interval(-h, h)     interval(-3*h, 3*h)]
 C = A * B
 p = product_proof(A, B, C; name="SquareProduct")
 verify(p)
 write_lean("SquareProduct.lean", p)
 ```
 
+Each entry of $B$ is centered at zero. For the top-left entry of $AB$, its two terms have absolute values bounded by $(1.25+r)\,3h$ and $(0.25+r)\,h$. Their sum is at most $d=(4+h)h$ in absolute value because $r=h/4$. For the off-diagonal entries the analogous bound is $e=(2+h)h$. The resulting enclosure is
+
+```math
+C=\begin{pmatrix}
+{[-d,d]} & {[-e,e]} \\
+{[-e,e]} & {[-d,d]}
+\end{pmatrix},\qquad
+d=\frac{4097}{1048576},\quad e=\frac{2049}{1048576}.
+```
+
+The widest output interval has width $2d<0.00782$. The [TOML input and result](examples/square-product.toml) reproduce the same Lean file.
+
 ### The generated proof file
 
-`SquareProduct.lean` records eight scalar product bounds and four output intervals. The theorem says that for every real matrix in the input family `inputA` and every real matrix in `inputB`, each entry of their product lies in the corresponding output interval. [Complete generated file](examples/SquareProduct.lean)
+`SquareProduct.lean` records eight scalar product bounds and four output intervals. Rows are split across lines below for readability. The theorem says that for every real matrix in the input family `inputA` and every real matrix in `inputB`, each entry of their product lies in the corresponding output interval. [Complete generated file](examples/SquareProduct.lean)
 
 ```lean
 def output : Boxes 2 2 :=
-  ![![⟨(-5), 5⟩, ⟨(-3), 3⟩], ![⟨(-3), 3⟩, ⟨(-5), 5⟩]]
+  ![![⟨(-4097 / 1048576), (4097 / 1048576)⟩, ⟨(-2049 / 1048576), (2049 / 1048576)⟩],
+    ![⟨(-2049 / 1048576), (2049 / 1048576)⟩, ⟨(-4097 / 1048576), (4097 / 1048576)⟩]]
 theorem result (A : Family inputA) (B : Family inputB) :
     Encloses output (A.val * B.val) :=
   enclosed_mul termBounds (by decide +kernel) A B
@@ -104,19 +93,21 @@ lake env lean -DwarningAsError=true -o SquareProduct.olean SquareProduct.lean
 This sum illustrates the three steps with a second example. In each matrix, `infsup(lo, hi)` gives one entry its lower and upper endpoints. [INTLAB interval arithmetic](https://www.tuhh.de/ti3/rump/intlab/demos/html/dintval.html)
 
 ```matlab
-A = [infsup(1, 2), infsup(2, 3);
-     infsup(3, 4), infsup(4, 5)];
-B = [infsup(-1, 1), infsup(0, 1);
-     infsup(1, 2),  infsup(2, 4)];
+h = 1/1024;
+r = h/2;
+A = [infsup(1.5-r, 1.5+r), infsup(2.5-r, 2.5+r);
+     infsup(3.5-r, 3.5+r), infsup(4.5-r, 4.5+r)];
+B = [infsup(-h, h),        infsup(0.5-r, 0.5+r);
+     infsup(1.5-r, 1.5+r), infsup(3-h, 3+h)];
 C = A + B;
 ```
 
-The candidate output is
+With $s=r+h=3h/2$, the candidate output is
 
 ```math
 C=\begin{pmatrix}
-{[0,3]} & {[2,4]} \\
-{[4,6]} & {[6,9]}
+{[1.5-s,1.5+s]} & {[3-h,3+h]} \\
+{[5-h,5+h]} & {[7.5-s,7.5+s]}
 \end{pmatrix}.
 ```
 
@@ -128,11 +119,14 @@ The generated file records the three interval matrices as pairs of exact rationa
 
 ```lean
 def inputA : Boxes 2 2 :=
-  ![![⟨1, 2⟩, ⟨2, 3⟩], ![⟨3, 4⟩, ⟨4, 5⟩]]
+  ![![⟨(3071 / 2048), (3073 / 2048)⟩, ⟨(5119 / 2048), (5121 / 2048)⟩],
+    ![⟨(7167 / 2048), (7169 / 2048)⟩, ⟨(9215 / 2048), (9217 / 2048)⟩]]
 def inputB : Boxes 2 2 :=
-  ![![⟨(-1), 1⟩, ⟨0, 1⟩], ![⟨1, 2⟩, ⟨2, 4⟩]]
+  ![![⟨(-1 / 1024), (1 / 1024)⟩, ⟨(1023 / 2048), (1025 / 2048)⟩],
+    ![⟨(3071 / 2048), (3073 / 2048)⟩, ⟨(3071 / 1024), (3073 / 1024)⟩]]
 def output : Boxes 2 2 :=
-  ![![⟨0, 3⟩, ⟨2, 4⟩], ![⟨4, 6⟩, ⟨6, 9⟩]]
+  ![![⟨(3069 / 2048), (3075 / 2048)⟩, ⟨(3071 / 1024), (3073 / 1024)⟩],
+    ![⟨(5119 / 1024), (5121 / 1024)⟩, ⟨(15357 / 2048), (15363 / 2048)⟩]]
 
 #check ∀ (A : Family inputA) (B : Family inputB),
   Encloses output (A.val + B.val)
@@ -150,7 +144,7 @@ theorem result (A : Family inputA) (B : Family inputB) :
   enclosed_add (by decide +kernel) A B
 ```
 
-The lemma `enclosed_add` reduces the claim to two rational inequalities per entry. For the top-left entry, $[1,2]+[-1,1]\subseteq[0,3]$ requires $0\le 1+(-1)$ and $2+1\le 3$. The term produced by `by decide +kernel` proves all eight inequalities. **The Lean kernel checks the complete proof term** against the proposition in step 2. [Addition lemma](Intval2Lean/Matrix.lean)
+The lemma `enclosed_add` reduces the claim to two rational inequalities per entry. For the top-left entry, adding $[-h,h]$ to $[1.5-r,1.5+r]$ gives $[1.5-s,1.5+s]$ because $s=r+h$. The term produced by `by decide +kernel` proves all eight inequalities. **The Lean kernel checks the complete proof term** against the proposition in step 2. [Addition lemma](Intval2Lean/Matrix.lean)
 
 <details>
 <summary>The proof term printed by Lean</summary>
@@ -177,8 +171,8 @@ julia --project=. bin/intval2lean.jl check square-sum.toml SquareSum.lean
 
   ```lean
   -- Inside the namespace of the generated SquareProduct certificate
-  example : termBounds 0 0 0 = ⟨-9 / 2, 9 / 2⟩ := by decide +kernel
-  example : termBounds 0 0 1 = ⟨-1 / 2, 1 / 2⟩ := by decide +kernel
+  example : termBounds 0 0 0 = ⟨-15363 / 4194304, 15363 / 4194304⟩ := by decide +kernel
+  example : termBounds 0 0 1 = ⟨-1025 / 4194304, 1025 / 4194304⟩ := by decide +kernel
   ```
 
 - **Check a repeated interval block once.** In this product, every term of every dot product lies in $[2,6]$. Each dot product has exactly $n$ terms, so the same proof gives $[2n,6n]$ for every output entry. `UniformMatrix` stores the interval and dimensions, and the Lean lemma `mul_fill` proves the bound for the whole block. [Block product proof](Intval2Lean/Quad.lean)

@@ -1,10 +1,12 @@
 function C = intlab_sum(path)
 % In an initialized INTLAB session, run from the repository root:
 % addpath('interop/intlab', 'examples'); intlab_sum('square-sum.toml');
-A = [infsup(1, 2), infsup(2, 3);
-     infsup(3, 4), infsup(4, 5)];
-B = [infsup(-1, 1), infsup(0, 1);
-     infsup(1, 2),  infsup(2, 4)];
+h = 1/1024;
+r = h/2;
+A = [infsup(1.5-r, 1.5+r), infsup(2.5-r, 2.5+r);
+     infsup(3.5-r, 3.5+r), infsup(4.5-r, 4.5+r)];
+B = [infsup(-h, h),        infsup(0.5-r, 0.5+r);
+     infsup(1.5-r, 1.5+r), infsup(3-h, 3+h)];
 C = A + B;
 
 [fid, message] = fopen(path, 'wt');

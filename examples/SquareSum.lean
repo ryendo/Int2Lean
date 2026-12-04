@@ -4,13 +4,13 @@ namespace Intval2Lean.Generated.Case_SquareSum
 set_option autoImplicit false
 
 def inputA : Boxes 2 2 :=
-  ![![⟨1, 2⟩, ⟨2, 3⟩], ![⟨3, 4⟩, ⟨4, 5⟩]]
+  ![![⟨(3071 / 2048), (3073 / 2048)⟩, ⟨(5119 / 2048), (5121 / 2048)⟩], ![⟨(7167 / 2048), (7169 / 2048)⟩, ⟨(9215 / 2048), (9217 / 2048)⟩]]
 theorem inputA_valid : Valid inputA := by decide +kernel
 def inputB : Boxes 2 2 :=
-  ![![⟨(-1), 1⟩, ⟨0, 1⟩], ![⟨1, 2⟩, ⟨2, 4⟩]]
+  ![![⟨(-1 / 1024), (1 / 1024)⟩, ⟨(1023 / 2048), (1025 / 2048)⟩], ![⟨(3071 / 2048), (3073 / 2048)⟩, ⟨(3071 / 1024), (3073 / 1024)⟩]]
 theorem inputB_valid : Valid inputB := by decide +kernel
 def output : Boxes 2 2 :=
-  ![![⟨0, 3⟩, ⟨2, 4⟩], ![⟨4, 6⟩, ⟨6, 9⟩]]
+  ![![⟨(3069 / 2048), (3075 / 2048)⟩, ⟨(3071 / 1024), (3073 / 1024)⟩], ![⟨(5119 / 1024), (5121 / 1024)⟩, ⟨(15357 / 2048), (15363 / 2048)⟩]]
 theorem result (A : Family inputA) (B : Family inputB) :
     Encloses output (A.val + B.val) :=
   enclosed_add (by decide +kernel) A B
